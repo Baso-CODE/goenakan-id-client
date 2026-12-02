@@ -28,6 +28,7 @@ import * as React from "react";
 
 import { useLocale, useTranslations } from "next-intl";
 
+import { pushDataLayer } from "@/app/lib/tracking/dataLayer";
 import { useCartStore } from "@/app/store/useCartStore";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 
@@ -81,10 +82,26 @@ export default function Navbar() {
   // Fungsi untuk menangani saat pencarian disubmit
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
 
-    // Arahkan ke halaman global search
-    router.push(`/search?q=${encodeURIComponent(searchQuery)}`);
+    const searchTerm = searchQuery.trim();
+
+    if (!searchTerm) return;
+
+    // Hindari mengirim email atau nomor telepon ke GA4.
+    const containsEmail = /[^\s@]+@[^\s@]+/.test(searchTerm);
+
+    const containsPhone =
+      /^\+?[\d\s().-]+$/.test(searchTerm) &&
+      searchTerm.replace(/\D/g, "").length >= 8;
+
+    if (!containsEmail && !containsPhone) {
+      pushDataLayer({
+        event: "search",
+        search_term: searchTerm,
+      });
+    }
+
+    router.push(`/search?q=${encodeURIComponent(searchTerm)}`);
 
     setIsSearchOpen(false);
     setSearchQuery("");

@@ -1,11 +1,13 @@
 "use client";
 
+import { EcommerceListContext } from "@/app/lib/tracking/dataLayer";
 import { Product } from "@/app/types/product.type";
 import { ProductCard } from "./Productcard";
 
 interface ProductGridProps {
   products: Product[];
   isLoading?: boolean;
+  listContext?: EcommerceListContext;
 }
 
 function ProductCardSkeleton() {
@@ -22,7 +24,11 @@ function ProductCardSkeleton() {
   );
 }
 
-export function ProductGrid({ products, isLoading = false }: ProductGridProps) {
+export function ProductGrid({
+  products,
+  isLoading = false,
+  listContext,
+}: ProductGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -46,8 +52,13 @@ export function ProductGrid({ products, isLoading = false }: ProductGridProps) {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+      {products.map((product, index) => (
+        <ProductCard
+          key={product.id}
+          product={product}
+          listContext={listContext}
+          index={index}
+        />
       ))}
     </div>
   );

@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { pushDataLayer } from "../lib/tracking/dataLayer";
 import ForgotPasswordModal from "./auth/forgotPasswordModal";
 
 function LoginFormInner() {
@@ -129,8 +130,15 @@ function LoginFormInner() {
           setRemainingTime(15 * 60);
         }
       } else if (res?.ok) {
+        pushDataLayer({
+          event: "login",
+          method: "email",
+        });
+
         toast.success(t("messages.success"));
+
         localStorage.removeItem("login_rate_limit");
+
         router.push(callbackUrl);
         router.refresh();
       }

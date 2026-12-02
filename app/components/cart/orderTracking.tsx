@@ -1,5 +1,6 @@
 "use client";
 
+import { pushDataLayer } from "@/app/lib/tracking/dataLayer";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,24 +17,42 @@ export function OrderTracking() {
   const [result, setResult] = useState<any | null>(null);
 
   const handleTrack = async () => {
-    if (!orderId || !email) {
+    const normalizedOrderId = orderId.trim();
+    const normalizedContact = email.trim();
+
+    if (!normalizedOrderId || !normalizedContact) {
       toast.error("Nomor pesanan dan Email/No HP wajib diisi.");
       return;
     }
 
+    if (isLoading) return;
+
     setIsLoading(true);
+
     try {
-      // Panggil API backend public tracking yang sudah kita buat
       const res = await fetch(`${apiUrl}/tracking`, {
         method: "POST",
+
         headers: {
           "Content-Type": "application/json",
         },
+
         body: JSON.stringify({
-          orderNumber: orderId,
-          contactInfo: email,
+          orderNumber: normalizedOrderId,
+          contactInfo: normalizedContact,
         }),
       });
+
+      // ========================================
+      // GA4: ORDER NOT FOUND
+      // ========================================
+      // Periksa HTTP status sebelum throw error.
+      if (res.status === 404 || res.status === 403) {
+        pushDataLayer({
+          event: "track_order",
+          result: "not_found",
+        });
+      }
 
       const json = await res.json();
 
@@ -43,11 +62,20 @@ export function OrderTracking() {
         );
       }
 
-      // Jika berhasil, simpan data ke state result untuk ditampilkan
+      // ========================================
+      // GA4: ORDER FOUND
+      // ========================================
+      pushDataLayer({
+        event: "track_order",
+        result: "found",
+      });
+
       setResult(json.data);
+
       toast.success("Berhasil memuat data pelacakan pesanan!");
     } catch (error: any) {
       console.error("Tracking error:", error);
+
       toast.error(error.message || "Terjadi kesalahan saat melacak pesanan.");
     } finally {
       setIsLoading(false);

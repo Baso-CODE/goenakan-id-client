@@ -2,7 +2,7 @@
 
 import { useLocale } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Import fungsi API kamu
 import { getSearchArticlesAPI } from "@/app/api/articles/getSearchArticle.api";
@@ -17,6 +17,8 @@ import { ProductGrid } from "@/app/components/products/Productgrid";
 import { Skeleton } from "@/components/ui/skeleton";
 
 //  TAMBAHAN: Import komponen Tabs dari shadcn
+import { PRODUCT_LISTS } from "@/app/lib/tracking/productList";
+import { useProductListView } from "@/app/lib/tracking/useProductListView";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // =====================================================================
@@ -73,6 +75,24 @@ export default function GlobalSearchPage() {
   const [prodHasMore, setProdHasMore] = useState(false);
   const [isLoadingMoreProd, setIsLoadingMoreProd] = useState(false);
 
+  const searchScope = JSON.stringify([query, locale]);
+
+  const [loadedSearchScope, setLoadedSearchScope] = useState<string | null>(
+    null,
+  );
+
+  const searchGenerationRef = useRef(0);
+
+  useProductListView({
+    products,
+    context: PRODUCT_LISTS.searchResults,
+    enabled:
+      activeTab === "products" &&
+      !isInitialLoading &&
+      loadedSearchScope === searchScope,
+    scope: searchScope,
+  });
+
   // --- STATE UNTUK ARTIKEL ---
   const [articles, setArticles] = useState<any[]>([]);
   const [artPage, setArtPage] = useState(1);
@@ -92,12 +112,29 @@ export default function GlobalSearchPage() {
   };
 
   // 1. FETCH PERTAMA KALI (INITIAL LOAD)
+
   useEffect(() => {
+    let cancelled = false;
+
+    const generation = ++searchGenerationRef.current;
+
     const fetchInitialData = async () => {
-      if (!query) {
+      setLoadedSearchScope(null);
+      setIsLoadingMoreProd(false);
+
+      if (!query.trim()) {
+        setProducts([]);
+        setArticles([]);
+        setPortfolios([]);
+
+        setProdHasMore(false);
+        setArtHasMore(false);
+        setPortHasMore(false);
+
         setIsInitialLoading(false);
         return;
       }
+
       setIsInitialLoading(true);
 
       const country = getUserCountryFromCookie();
@@ -105,51 +142,108 @@ export default function GlobalSearchPage() {
       try {
         const [prodRes, artRes, portRes] = await Promise.all([
           getFilteredProductsAPI({} as any, 1, query, country, locale),
+
           getSearchArticlesAPI(query, 1, locale),
+
           getSearchPortfoliosAPI(query, 1, locale),
         ]);
 
+        if (cancelled || generation !== searchGenerationRef.current) {
+          return;
+        }
+
+        // PRODUCTS
         setProducts(prodRes.data || []);
+
         setProdHasMore(prodRes.meta?.hasNext || false);
+
         setProdPage(1);
 
+        // ARTICLES
         const formattedArticles = (artRes.data || []).map((item: any) =>
           formatArticleData(item, locale),
         );
+
         setArticles(formattedArticles);
+
         setArtHasMore(artRes.meta?.hasNext || false);
+
         setArtPage(1);
 
+        // PORTFOLIOS
         setPortfolios(portRes.data || []);
+
         setPortHasMore(portRes.meta?.hasNext || false);
+
         setPortPage(1);
+
+        // Search result siap di-track.
+        setLoadedSearchScope(searchScope);
       } catch (error) {
+        if (cancelled) return;
+
         console.error("Error fetching initial search results:", error);
       } finally {
-        setIsInitialLoading(false);
+        if (!cancelled) {
+          setIsInitialLoading(false);
+        }
       }
     };
 
-    fetchInitialData();
-  }, [query, locale]);
+    void fetchInitialData();
+
+    return () => {
+      cancelled = true;
+      searchGenerationRef.current++;
+    };
+  }, [query, locale, searchScope]);
 
   // 2. FUNGSI LOAD MORE PRODUK
+
   const handleLoadMoreProducts = async () => {
+    if (
+      isLoadingMoreProd ||
+      !prodHasMore ||
+      loadedSearchScope !== searchScope
+    ) {
+      return;
+    }
+
+    const generation = searchGenerationRef.current;
+
     setIsLoadingMoreProd(true);
+
     const nextPage = prodPage + 1;
+
     const country = getUserCountryFromCookie();
 
-    const res = await getFilteredProductsAPI(
-      {} as any,
-      nextPage,
-      query,
-      country,
-      locale,
-    );
-    setProducts((prev) => [...prev, ...(res.data || [])]);
-    setProdHasMore(res.meta?.hasNext || false);
-    setProdPage(nextPage);
-    setIsLoadingMoreProd(false);
+    try {
+      const res = await getFilteredProductsAPI(
+        {} as any,
+        nextPage,
+        query,
+        country,
+        locale,
+      );
+
+      // Jangan masukkan hasil pencarian lama
+      // jika keyword sudah berubah.
+      if (generation !== searchGenerationRef.current) {
+        return;
+      }
+
+      setProducts((previous) => [...previous, ...(res.data || [])]);
+
+      setProdHasMore(res.meta?.hasNext || false);
+
+      setProdPage(nextPage);
+    } catch (error) {
+      console.error("Failed to load more search products:", error);
+    } finally {
+      if (generation === searchGenerationRef.current) {
+        setIsLoadingMoreProd(false);
+      }
+    }
   };
 
   // 3. FUNGSI LOAD MORE ARTIKEL
@@ -226,7 +320,11 @@ export default function GlobalSearchPage() {
               className="mt-0">
               {products.length > 0 ? (
                 <>
-                  <ProductGrid products={products} isLoading={false} />
+                  <ProductGrid
+                    products={products}
+                    isLoading={false}
+                    listContext={PRODUCT_LISTS.searchResults}
+                  />
                   {prodHasMore && (
                     <div className="mt-8">
                       <LoadMoreButton

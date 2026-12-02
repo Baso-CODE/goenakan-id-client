@@ -5,8 +5,8 @@ import type { NextAuthOptions } from "next-auth";
 import type { Adapter, AdapterUser } from "next-auth/adapters";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
+import { randomUUID } from "node:crypto";
 import { prisma } from "./prisma";
-
 const baseAdapter = PrismaAdapter(prisma);
 
 const adapter: Adapter = {
@@ -85,7 +85,7 @@ export const authOptions: NextAuthOptions = {
   ],
 
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, account, isNewUser, trigger, session }) {
       if (user) {
         const dbUser = await prisma.user.findUnique({
           where: { id: user.id },
@@ -121,6 +121,28 @@ export const authOptions: NextAuthOptions = {
         );
       }
 
+      // Buat tracking event hanya pada autentikasi Google.
+      if (user) {
+        if (account?.provider === "google") {
+          token.googleAuthTracking = {
+            id: randomUUID(),
+            event: isNewUser ? "sign_up" : "login",
+          };
+        } else {
+          delete token.googleAuthTracking;
+        }
+      }
+
+      // Hapus flag setelah client mengirim event.
+      // Jangan mempercayai event name dari client.
+      if (
+        trigger === "update" &&
+        token.googleAuthTracking &&
+        session?.acknowledgeGoogleTrackingId === token.googleAuthTracking.id
+      ) {
+        delete token.googleAuthTracking;
+      }
+
       return token;
     },
 
@@ -131,7 +153,7 @@ export const authOptions: NextAuthOptions = {
         session.user.roleId = token.roleId;
         session.user.accessToken = token.accessToken;
       }
-
+      session.googleAuthTracking = token.googleAuthTracking;
       return session;
     },
   },

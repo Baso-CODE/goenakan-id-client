@@ -1,86 +1,50 @@
 import type { ProductDetail } from "@/app/types/productDetail.type";
+
+import type { ProductListTrackingFields } from "@/app/types/product.type";
+
 import type { EcommerceItem } from "./dataLayer";
 
-// ==========================================
-// HELPER: RESOLVE VIEW ITEM PRICE (IDR)
-// ==========================================
-
-function resolveViewItemPrice(product: ProductDetail): number | null {
-  const variant = product.variants?.[0];
-
-  // Harga tracking wajib berasal dari backend.
-  // Jangan menggunakan harga yang sudah dikonversi.
-  const rawPrice = variant?.trackingPriceIdr ?? product.trackingBasePriceIdr;
-
-  if (rawPrice === null || rawPrice === undefined) {
-    return null;
-  }
-
-  const price = Number(rawPrice);
-
-  // Harga 0 tetap valid untuk produk gratis.
-  if (!Number.isFinite(price) || price < 0) {
-    return null;
-  }
-
-  return price;
-}
+export type TrackableProduct = ProductListTrackingFields & {
+  id: string;
+  name: string;
+};
 
 // ==========================================
-// BUILD VIEW ITEM - GTM / GA4
+// SHARED PRODUCT ECOMMERCE BUILDER
 // ==========================================
-
-export function productToViewItem(
-  product: ProductDetail,
+export function listProductToViewItem(
+  product: TrackableProduct,
 ): EcommerceItem | null {
-  const variant = product.variants?.[0];
+  const itemId = product.trackingVariantId?.trim() || product.id?.trim();
 
-  const itemId = variant?.id?.trim() || product.id?.trim();
-
-  const itemSku = variant?.sku?.trim() || product.sku?.trim();
+  const itemSku = product.trackingVariantSku?.trim() || product.sku?.trim();
 
   const categoryEn = product.itemCategoryEn?.trim();
 
   const category2 = product.itemCategoryName?.trim();
 
-  const price = resolveViewItemPrice(product);
+  const rawPrice = product.trackingPriceIdr;
 
-  // ==========================================
-  // 1. VALIDATE PRODUCT IDENTITY
-  // ==========================================
+  const price =
+    rawPrice === null || rawPrice === undefined ? NaN : Number(rawPrice);
 
-  if (!itemId || !itemSku || !product.id || !product.name) {
-    console.warn("[GTM] view_item: identitas produk tidak lengkap.");
-
-    return null;
-  }
-
-  // ==========================================
-  // 2. VALIDATE CATEGORY
-  // ==========================================
-
-  if (!categoryEn || !category2) {
-    console.warn("[GTM] view_item: kategori belum lengkap.");
-
-    return null;
-  }
-
-  // ==========================================
-  // 3. VALIDATE TRACKING PRICE
-  // ==========================================
-
-  if (price === null) {
-    console.warn("[GTM] view_item: harga IDR belum valid.", {
+  if (
+    !itemId ||
+    !itemSku ||
+    !product.id ||
+    !product.name ||
+    !categoryEn ||
+    !category2 ||
+    !Number.isFinite(price) ||
+    price < 0
+  ) {
+    console.warn("[GTM] Product tracking data belum lengkap.", {
       productId: product.id,
-      variantId: variant?.id ?? null,
+      variantId: product.trackingVariantId,
     });
 
     return null;
   }
-
-  // ==========================================
-  // 4. RETURN GA4 ECOMMERCE ITEM
-  // ==========================================
 
   return {
     item_id: itemId,
@@ -92,4 +56,30 @@ export function productToViewItem(
     price,
     quantity: 1,
   };
+}
+
+// ==========================================
+// PRODUCT DETAIL - EXISTING VIEW_ITEM
+// ==========================================
+export function productToViewItem(
+  product: ProductDetail,
+): EcommerceItem | null {
+  const variant = product.variants?.[0];
+
+  return listProductToViewItem({
+    id: product.id,
+    name: product.name,
+    sku: product.sku,
+
+    trackingVariantId: variant?.id ?? null,
+
+    trackingVariantSku: variant?.sku ?? null,
+
+    itemCategoryEn: product.itemCategoryEn,
+
+    itemCategoryName: product.itemCategoryName,
+
+    trackingPriceIdr:
+      variant?.trackingPriceIdr ?? product.trackingBasePriceIdr ?? null,
+  });
 }

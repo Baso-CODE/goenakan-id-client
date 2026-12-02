@@ -10,6 +10,11 @@ import { useEffect, useState } from "react";
 
 import { getOptimizedImageUrl } from "@/app/utils/mediaOptimization";
 import { getBestSellerProductsAPI } from "../api/products/getBestSellerProduct.api";
+import {
+  PRODUCT_LISTS,
+  trackProductSelection,
+} from "../lib/tracking/productList";
+import { useProductListView } from "../lib/tracking/useProductListView";
 import { BestSellerProduct } from "../types/bestSellerProduct.type";
 import { formatCurrency } from "../utils/formatCurrency";
 
@@ -28,6 +33,12 @@ export default function BestSeller() {
 
   const [products, setProducts] = useState<BestSellerProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  useProductListView({
+    products,
+    context: PRODUCT_LISTS.homeBestSeller,
+    enabled: !isLoading,
+    scope: locale,
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -84,7 +95,7 @@ export default function BestSeller() {
               </div>
             ))
           ) : products.length > 0 ? (
-            products.map((product) => {
+            products.map((product, index) => {
               //  Ambil currency dari produk, atau default ke IDR
               const currency = product.currencyCode || "IDR";
 
@@ -92,6 +103,13 @@ export default function BestSeller() {
                 <Link
                   href={`/products/${product.slug}`}
                   key={product.id}
+                  onClick={() => {
+                    trackProductSelection(
+                      product,
+                      PRODUCT_LISTS.homeBestSeller,
+                      index,
+                    );
+                  }}
                   className="group cursor-pointer">
                   <Card className="bg-white border border-gray-200 rounded-none shadow-sm hover:shadow-lg transition-shadow duration-300 overflow-hidden h-full">
                     <CardContent className="p-0 flex flex-col h-full">

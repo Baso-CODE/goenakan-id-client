@@ -1,6 +1,7 @@
+import { ProductListTrackingFields } from "../product.type";
 import { Article } from "./articleList.type";
 
-export interface RelatedProduct {
+export interface RelatedProduct extends ProductListTrackingFields {
   id: string;
   name: string;
   image: string;

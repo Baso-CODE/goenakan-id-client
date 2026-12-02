@@ -1,5 +1,6 @@
 "use client";
 
+import { pushDataLayer } from "@/app/lib/tracking/dataLayer";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,12 @@ export default function RegisterPage() {
       const json = await res.json();
 
       if (res.ok && json.success) {
-        toast.success(t("messages.success")); // Menggunakan terjemahan
+        pushDataLayer({
+          event: "sign_up",
+          method: "email",
+        });
+
+        toast.success(t("messages.success"));
         router.push("/login");
       } else {
         toast.error(json.message || t("messages.errorDefault"));

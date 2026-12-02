@@ -1,15 +1,15 @@
-import { Product } from "@/app/types/product.type";
+import { Product, ProductListTrackingFields } from "@/app/types/product.type";
 import { apiUrl } from "@/app/utils/ApiUrl";
 
 export type RelatedProduct = Pick<
   Product,
   "id" | "name" | "slug" | "image" | "bulkPrice" | "regularPrice"
-> & {
-  currencyCode: string;
-  minOrder: number;
-  isCustom: boolean;
-};
-
+> &
+  ProductListTrackingFields & {
+    currencyCode: string;
+    minOrder: number;
+    isCustom: boolean;
+  };
 export async function getRelatedProductsAPI(
   slug: string,
   country: string = "ID",

@@ -4,6 +4,7 @@ import {
   getFilteredProductsAPI,
   getFilterOptionsAPI,
 } from "@/app/api/products/getFilteredProduct.api";
+import { trackProductList } from "@/app/lib/tracking/productList";
 import {
   DynamicFilterOptions,
   FilterState,
@@ -11,7 +12,7 @@ import {
 } from "@/app/types/product.type";
 import { useLocale } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FilterBar } from "./Filterbar";
 import { LoadMoreButton } from "./Loadmorebutton";
 import { PageHeader } from "./Pageheader";
@@ -69,13 +70,40 @@ const getUserCountryFromCookie = (): string => {
   return match ? match[2] : "ID";
 };
 
+function getProductsListContext(
+  category: string,
+  products: Product[],
+  options: DynamicFilterOptions,
+) {
+  if (!category || category === "all") {
+    return {
+      item_list_id: "all",
+      item_list_name: "All Products",
+    };
+  }
+
+  const categoryOption = options.categories.find(
+    (option) => option.value === category,
+  );
+
+  const categoryName =
+    categoryOption?.name_en?.trim() ||
+    products
+      .find((product) => product.itemCategoryEn)
+      ?.itemCategoryEn?.trim() ||
+    category;
+
+  return {
+    item_list_id: category,
+    item_list_name: categoryName,
+  };
+}
+
 export default function FilterProduct() {
   const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [_, startTransition] = useTransition();
-
-  const isLoadMoreRef = useRef(false);
+  const [isNavigationPending, startTransition] = useTransition();
 
   const queryString = searchParams.toString();
 
@@ -83,23 +111,10 @@ export default function FilterProduct() {
 
   const pageParam = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  const [filters, setFilters] = useState<FilterState>(() =>
-    getFiltersFromUrl(new URLSearchParams(queryString)),
+  const filters = useMemo(
+    () => getFiltersFromUrl(new URLSearchParams(queryString)),
+    [queryString],
   );
-
-  // Sinkronkan filter saat URL berubah,
-  // termasuk refresh, Back, Forward, dan link dari client.
-  useEffect(() => {
-    const updatedFilters = getFiltersFromUrl(new URLSearchParams(queryString));
-
-    setFilters((previous) => {
-      if (JSON.stringify(previous) === JSON.stringify(updatedFilters)) {
-        return previous;
-      }
-
-      return updatedFilters;
-    });
-  }, [queryString]);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [filterOptions, setFilterOptions] = useState<DynamicFilterOptions>({
@@ -107,58 +122,158 @@ export default function FilterProduct() {
     attributes: [],
   });
 
-  const [page, setPage] = useState(pageParam);
   const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
+  const loadedProductsRef = useRef<{
+    scope: string;
+    page: number;
+    products: Product[];
+    hasMore: boolean;
+  } | null>(null);
+
+  const filterOptionsRef = useRef<DynamicFilterOptions>({
+    categories: [],
+    attributes: [],
+  });
+
   useEffect(() => {
+    let cancelled = false;
+
     const fetchOptions = async () => {
       const options = await getFilterOptionsAPI(locale);
+
+      if (cancelled) return;
+
+      filterOptionsRef.current = options;
       setFilterOptions(options);
     };
-    fetchOptions();
+
+    void fetchOptions();
+
+    return () => {
+      cancelled = true;
+    };
   }, [locale]);
 
   // Handle Fetch data dari Page 1 sampai Page aktif saat ini
+
   useEffect(() => {
+    let cancelled = false;
+
+    const userCountry = getUserCountryFromCookie();
+
+    const scope = JSON.stringify({
+      filters: {
+        ...filters,
+        attributes: Object.fromEntries(
+          Object.entries(filters.attributes || {}).sort(([a], [b]) =>
+            a.localeCompare(b),
+          ),
+        ),
+      },
+      search: searchParam,
+      locale,
+      country: userCountry,
+    });
+
+    const previous = loadedProductsRef.current;
+
+    // Filter dan page yang sudah dimuat
+    // tidak perlu di-fetch atau di-track ulang.
+    if (previous?.scope === scope && previous.page === pageParam) {
+      setIsLoading(false);
+      setIsLoadingMore(false);
+
+      return;
+    }
+
+    const isAppending = previous?.scope === scope && pageParam > previous.page;
+
     const fetchProductsData = async () => {
-      //  2. Jika URL berubah karena tombol Load More, batalkan fetch ulang ini!
-      if (isLoadMoreRef.current) {
-        isLoadMoreRef.current = false; // Turunkan kembali benderanya
-        return;
+      if (isAppending) {
+        setIsLoadingMore(true);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+        setIsLoadingMore(false);
       }
 
-      setIsLoading(true);
-      const userCountry = getUserCountryFromCookie();
+      let accumulatedProducts: Product[] =
+        isAppending && previous ? [...previous.products] : [];
 
-      let accumulatedProducts: Product[] = [];
+      const startIndex = accumulatedProducts.length;
+
+      const firstPage = isAppending && previous ? previous.page + 1 : 1;
+
       let latestHasMore = false;
 
-      for (let i = 1; i <= pageParam; i++) {
-        const result = await getFilteredProductsAPI(
-          filters,
-          i,
-          searchParam,
-          userCountry,
-          locale,
+      try {
+        for (
+          let currentPage = firstPage;
+          currentPage <= pageParam;
+          currentPage++
+        ) {
+          const result = await getFilteredProductsAPI(
+            filters,
+            currentPage,
+            searchParam,
+            userCountry,
+            locale,
+          );
+
+          // Abaikan response lama jika user
+          // sudah mengganti kategori/filter.
+          if (cancelled) return;
+
+          accumulatedProducts = [...accumulatedProducts, ...result.data];
+
+          latestHasMore = result.meta.hasNext;
+        }
+
+        if (cancelled) return;
+
+        const newlyLoadedProducts = accumulatedProducts.slice(startIndex);
+
+        loadedProductsRef.current = {
+          scope,
+          page: pageParam,
+          products: accumulatedProducts,
+          hasMore: latestHasMore,
+        };
+
+        setProducts(accumulatedProducts);
+        setHasMore(latestHasMore);
+
+        // Event hanya untuk produk
+        // yang baru dimuat.
+        const listContext = getProductsListContext(
+          filters.category,
+          accumulatedProducts,
+          filterOptionsRef.current,
         );
 
-        if (i === 1) {
-          accumulatedProducts = result.data;
-        } else {
-          accumulatedProducts = [...accumulatedProducts, ...result.data];
+        if (newlyLoadedProducts.length > 0) {
+          trackProductList(newlyLoadedProducts, listContext, startIndex);
         }
-        latestHasMore = result.meta.hasNext;
-      }
+      } catch (error) {
+        if (cancelled) return;
 
-      setProducts(accumulatedProducts);
-      setHasMore(latestHasMore);
-      setPage(pageParam);
-      setIsLoading(false);
+        console.error("Failed to load products:", error);
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
+      }
     };
 
-    fetchProductsData();
+    void fetchProductsData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [filters, searchParam, locale, pageParam]);
 
   const updateUrlParams = (newPage: number, newFilters: FilterState) => {
@@ -220,53 +335,38 @@ export default function FilterProduct() {
     keyOrObj: keyof FilterState | Partial<FilterState>,
     value?: string,
   ) => {
-    //  3. Pastikan flag dimatikan jika user mengubah filter agar loading screen muncul kembali
-    isLoadMoreRef.current = false;
+    let updatedFilters: FilterState;
 
-    let updatedFilters = filters;
     if (typeof keyOrObj === "object") {
-      updatedFilters = { ...filters, ...keyOrObj };
-      setFilters(updatedFilters);
+      updatedFilters = {
+        ...filters,
+        ...keyOrObj,
+      };
     } else {
       updatedFilters = {
         ...filters,
-        [keyOrObj as keyof FilterState]: value || "",
+        [keyOrObj]: value || "",
       };
 
       if (keyOrObj === "category") {
         updatedFilters.itemCategory = "all";
         updatedFilters.itemName = "all";
       }
+
       if (keyOrObj === "itemCategory") {
         updatedFilters.itemName = "all";
       }
-
-      setFilters(updatedFilters);
     }
-    // Reset ke page 1 jika filter berubah
+
     updateUrlParams(1, updatedFilters);
   };
 
-  const handleLoadMore = async () => {
-    setIsLoadingMore(true);
-    const nextPage = page + 1;
-    const userCountry = getUserCountryFromCookie();
+  const handleLoadMore = () => {
+    if (isLoading || isLoadingMore || isNavigationPending || !hasMore) {
+      return;
+    }
 
-    const result = await getFilteredProductsAPI(
-      filters,
-      nextPage,
-      searchParam,
-      userCountry,
-      locale,
-    );
-
-    setProducts((prev) => [...prev, ...result.data]);
-    setHasMore(result.meta.hasNext);
-    setPage(nextPage);
-    setIsLoadingMore(false);
-
-    isLoadMoreRef.current = true;
-    updateUrlParams(nextPage, filters);
+    updateUrlParams(pageParam + 1, filters);
   };
 
   return (
@@ -280,11 +380,19 @@ export default function FilterProduct() {
             dynamicOptions={filterOptions}
           />
         </div>
-        <ProductGrid products={products} isLoading={isLoading} />
+        <ProductGrid
+          products={products}
+          isLoading={isLoading}
+          listContext={getProductsListContext(
+            filters.category,
+            products,
+            filterOptions,
+          )}
+        />
         {!isLoading && (
           <LoadMoreButton
             onClick={handleLoadMore}
-            isLoading={isLoadingMore}
+            isLoading={isLoadingMore || isNavigationPending}
             hasMore={hasMore}
           />
         )}

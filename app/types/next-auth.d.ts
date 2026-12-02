@@ -1,5 +1,10 @@
 import type { DefaultSession } from "next-auth";
 
+interface GoogleAuthTracking {
+  id: string;
+  event: "sign_up" | "login";
+}
+
 declare module "next-auth" {
   interface Session {
     user: {
@@ -8,6 +13,8 @@ declare module "next-auth" {
       roleId?: string | null;
       accessToken: string;
     } & DefaultSession["user"];
+
+    googleAuthTracking?: GoogleAuthTracking;
   }
 
   interface User {
@@ -22,5 +29,7 @@ declare module "next-auth/jwt" {
     role: string;
     roleId?: string | null;
     accessToken: string;
+
+    googleAuthTracking?: GoogleAuthTracking;
   }
 }
