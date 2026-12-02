@@ -1,4 +1,12 @@
-export interface Product {
+export interface ProductListTrackingFields {
+  sku?: string | null;
+  trackingVariantId?: string | null;
+  trackingVariantSku?: string | null;
+  itemCategoryEn?: string | null;
+  itemCategoryName?: string | null;
+  trackingPriceIdr?: number | null;
+}
+export interface Product extends ProductListTrackingFields {
   id: string;
   name: string;
   regularPrice: number;
@@ -45,6 +53,7 @@ export interface ItemCategoryOption extends FilterOption {
 
 export interface CategoryOption extends FilterOption {
   id: string;
+  name_en?: string | null;
   itemCategories: ItemCategoryOption[];
 }
 // ==========================================

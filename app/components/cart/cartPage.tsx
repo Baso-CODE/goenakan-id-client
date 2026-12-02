@@ -1,5 +1,7 @@
 "use client";
 
+import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
+import { cartToEcommerceItems } from "@/app/lib/tracking/ecommerce";
 import { useCartStore } from "@/app/store/useCartStore";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import { Button } from "@/components/ui/button";
@@ -10,7 +12,7 @@ import { Loader2, Minus, Plus } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OrderTracking } from "./orderTracking";
 
 interface CustomizationZone {
@@ -40,16 +42,89 @@ function getCustomizationDetails(
 
 export default function CartPage() {
   const t = useTranslations("Cart");
-  const { data: session } = useSession();
+
+  const { data: session, status } = useSession();
+
   const token = session?.user?.accessToken;
 
-  // Ambil currencyCode dari Zustand store
   const { cartItems, loading, fetchCart, updateQty, removeItem, currencyCode } =
     useCartStore();
 
+  const [activeTab, setActiveTab] = useState("cart");
+
+  const [readyCartKey, setReadyCartKey] = useState<string | null>(null);
+
+  const trackedCartKeyRef = useRef<string | null>(null);
+
+  const cartKey =
+    status === "authenticated" ? `user:${session?.user?.id || ""}` : "guest";
+
+  // ==========================================
+  // FETCH CART
+  // ==========================================
   useEffect(() => {
-    fetchCart(token);
-  }, [token, fetchCart]);
+    let cancelled = false;
+
+    setReadyCartKey(null);
+
+    if (status === "loading") return;
+
+    const loadCart = async () => {
+      try {
+        await fetchCart(token);
+
+        if (!cancelled) {
+          setReadyCartKey(cartKey);
+        }
+      } catch (error) {
+        console.error("Failed to load cart:", error);
+      }
+    };
+
+    void loadCart();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [status, token, cartKey, fetchCart]);
+
+  // ==========================================
+  // GA4 VIEW CART TRACKING
+  // ==========================================
+  useEffect(() => {
+    // Reset ketika pengguna meninggalkan tab Cart.
+    if (activeTab !== "cart") {
+      trackedCartKeyRef.current = null;
+      return;
+    }
+
+    // Tunggu autentikasi dan fetch cart selesai.
+    if (
+      status === "loading" ||
+      loading ||
+      readyCartKey !== cartKey ||
+      cartItems.length === 0
+    ) {
+      return;
+    }
+
+    // Jangan kirim event berulang ketika Qty berubah.
+    if (trackedCartKeyRef.current === cartKey) {
+      return;
+    }
+
+    const ecommerceItems = cartToEcommerceItems(cartItems);
+
+    if (!ecommerceItems?.length) {
+      return;
+    }
+
+    const sent = pushEcommerceEvent("view_cart", ecommerceItems);
+
+    if (sent) {
+      trackedCartKeyRef.current = cartKey;
+    }
+  }, [activeTab, status, loading, readyCartKey, cartKey, cartItems]);
 
   const totalPrice = cartItems.reduce(
     (acc, item) => acc + item.price * item.quantity,
@@ -60,7 +135,7 @@ export default function CartPage() {
   return (
     <div className="min-h-screen bg-stone-50 pt-4">
       <div className="container">
-        <Tabs defaultValue="cart">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="bg-transparent border-b border-stone-200 rounded-none w-full justify-start h-auto p-0 mb-8 gap-0">
             <TabsTrigger
               value="cart"

@@ -1,6 +1,11 @@
 "use client";
 
 import { RelatedProduct } from "@/app/api/products/getRelatedProducts.api";
+import {
+  PRODUCT_LISTS,
+  trackProductSelection,
+} from "@/app/lib/tracking/productList";
+import { useProductListView } from "@/app/lib/tracking/useProductListView";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import {
   Carousel,
@@ -11,6 +16,7 @@ import {
 import { Link } from "@/i18n/routing";
 import { ImageOff } from "lucide-react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 
 interface RelatedProductsProps {
@@ -28,6 +34,13 @@ export function RelatedProducts({
   title = "You Might Also Like",
   interval = 3000,
 }: RelatedProductsProps) {
+  const pathname = usePathname();
+
+  useProductListView({
+    products,
+    context: PRODUCT_LISTS.relatedProducts,
+    scope: pathname,
+  });
   const apiRef = useRef<CarouselApi | null>(null);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -84,11 +97,11 @@ export function RelatedProducts({
         }}
         className="w-full">
         <CarouselContent className="-ml-3">
-          {products.map((product) => (
+          {products.map((product, index) => (
             <CarouselItem
               key={product.id}
               className="pl-3 basis-1/2 sm:basis-1/3 md:basis-1/4 lg:basis-1/5">
-              <RelatedProductCard product={product} />
+              <RelatedProductCard product={product} index={index} />
             </CarouselItem>
           ))}
         </CarouselContent>
@@ -101,11 +114,22 @@ export function RelatedProducts({
 // RELATED PRODUCT CARD
 // ==========================================
 
-function RelatedProductCard({ product }: { product: RelatedProduct }) {
+function RelatedProductCard({
+  product,
+  index,
+}: {
+  product: RelatedProduct;
+  index: number;
+}) {
   const currency = product.currencyCode || "IDR";
 
   return (
-    <Link href={`/products/${product.slug}`} className="group block">
+    <Link
+      href={`/products/${product.slug}`}
+      onClick={() => {
+        trackProductSelection(product, PRODUCT_LISTS.relatedProducts, index);
+      }}
+      className="group block">
       <div className="flex flex-col gap-2">
         {/* PRODUCT IMAGE */}
         <div className="relative aspect-square w-full bg-stone-50 overflow-hidden rounded-sm flex items-center justify-center">

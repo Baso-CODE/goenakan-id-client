@@ -1,4 +1,6 @@
-export interface BestSellerProduct {
+import { ProductListTrackingFields } from "./product.type";
+
+export interface BestSellerProduct extends ProductListTrackingFields {
   id: string;
   name: string;
   slug: string;

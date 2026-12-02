@@ -87,16 +87,30 @@ export default async function ArticleSlugPage({ params }: ArticlePageProps) {
 
   const mappedRelatedProducts =
     rawArticle.relatedProducts?.map((rp: any) => {
+      const product = rp.product;
+
       const imageUrl =
-        rp.product.images && rp.product.images.length > 0
-          ? rp.product.images[0].url
+        product.images && product.images.length > 0
+          ? product.images[0].url
           : "/images/products/demo-products.png";
 
+      const productName =
+        locale === "en"
+          ? product.name_en || product.name
+          : product.name || product.name_en;
+
       return {
-        id: rp.product.id,
-        name: rp.product.name,
+        id: product.id,
+        name: productName,
         image: imageUrl,
-        href: `/products/${rp.product.slug}`,
+        href: `/products/${product.slug}`,
+
+        sku: product.sku ?? null,
+        trackingVariantId: product.trackingVariantId ?? null,
+        trackingVariantSku: product.trackingVariantSku ?? null,
+        itemCategoryEn: product.itemCategoryEn ?? null,
+        itemCategoryName: product.itemCategoryName ?? null,
+        trackingPriceIdr: product.trackingPriceIdr ?? null,
       };
     }) || [];
 

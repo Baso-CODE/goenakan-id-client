@@ -8,6 +8,8 @@ import { getOptimizedImageUrl } from "@/app/utils/mediaOptimization";
 import { Link } from "@/i18n/routing";
 
 // 1. Impor komponen Tooltip dari Shadcn UI
+import { EcommerceListContext } from "@/app/lib/tracking/dataLayer";
+import { trackProductSelection } from "@/app/lib/tracking/productList";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import {
   Tooltip,
@@ -18,15 +20,26 @@ import {
 
 interface ProductCardProps {
   product: Product;
+  listContext?: EcommerceListContext;
+  index?: number;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({
+  product,
+  listContext,
+  index = 0,
+}: ProductCardProps) {
   const t = useTranslations("Product-Card");
   const currency = product.currencyCode || "IDR";
 
   return (
     <Link
       href={`/products/${product.slug}`}
+      onClick={() => {
+        if (listContext) {
+          trackProductSelection(product, listContext, index);
+        }
+      }}
       className="group flex flex-col h-full">
       <div className="relative flex flex-col h-full bg-white border border-stone-100 rounded-sm overflow-hidden transition-all duration-300 hover:shadow-md hover:-translate-y-0.5">
         {/* Bagian Gambar */}
