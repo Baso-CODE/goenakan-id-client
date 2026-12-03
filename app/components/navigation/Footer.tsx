@@ -3,6 +3,28 @@ import { Link } from "@/i18n/routing";
 import { getLocale, getTranslations } from "next-intl/server";
 import Image from "next/image";
 
+const SOCIAL_LINKS = [
+  {
+    name: "Instagram",
+    href: "https://www.instagram.com/goenakan.id",
+  },
+  {
+    name: "TikTok",
+    href: "https://www.tiktok.com/@goenakan.id",
+  },
+  {
+    name: "LinkedIn",
+    href: "https://www.linkedin.com/company/goenakan-indonesia",
+  },
+  {
+    name: "YouTube",
+    href: "https://youtube.com/@goenakanindonesia",
+  },
+  {
+    name: "Threads",
+    href: "https://www.threads.com/@goenakan.id",
+  },
+] as const;
 export default async function Footer() {
   const locale = await getLocale();
   const t = await getTranslations("Footer");
@@ -96,38 +118,23 @@ export default async function Footer() {
           <div className="lg:col-span-2 flex flex-col gap-10">
             {/* Group: Follow Us */}
             <div>
-              <h3 className="font-bold text-white mb-4">Follow Us</h3>
+              <h3 className="font-bold text-white mb-4">
+                {isEn ? "Follow Us" : "Ikuti Kami"}
+              </h3>
+
               <ul className="space-y-2 text-sm text-gray-400">
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Instagram
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Tiktok
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    LinkedIn
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Threads
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    X/Twitter
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Youtube
-                  </a>
-                </li>
+                {SOCIAL_LINKS.map((social) => (
+                  <li key={social.name}>
+                    <a
+                      href={social.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${social.name} Goenakan Indonesia`}
+                      className="hover:text-white transition-colors">
+                      {social.name}
+                    </a>
+                  </li>
+                ))}
               </ul>
             </div>
 

@@ -112,7 +112,10 @@ export function ArticleDetailPage({ article }: ArticleDetailPageProps) {
 
           {/* ── Right: Sticky Sidebar ── */}
           <div className="hidden lg:block relative self-stretch">
-            <StickyProductSidebar products={article.relatedProducts} />
+            <StickyProductSidebar
+              products={article.relatedProducts}
+              articleTitle={article.title}
+            />
           </div>
         </div>
       </div>
