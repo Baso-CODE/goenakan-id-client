@@ -2,6 +2,8 @@ import {
   buildCatalogItem,
   buildProductsXml,
   CatalogItem,
+  catalogPlainText,
+  getCatalogImages,
   getCatalogOffer,
 } from "@/app/lib/seo/productCatalog";
 import type { ProductDetail } from "@/app/types/productDetail.type";
@@ -103,7 +105,6 @@ async function getCatalogProduct(
   }
 
   const offer = getCatalogOffer(product);
-
   if (!offer) {
     console.info(
       `[Catalog Feed] Excluded ${slug}: no valid minimum order price`,
@@ -115,7 +116,34 @@ async function getCatalogProduct(
   const item = buildCatalogItem(product, slug, "id");
 
   if (!item) {
-    throw new Error(`Product ${slug}: missing required catalog data`);
+    const missingFields: string[] = [];
+
+    if (!product.id) {
+      missingFields.push("id");
+    }
+
+    if (!catalogPlainText(product.name)) {
+      missingFields.push("title");
+    }
+
+    if (!catalogPlainText(product.description)) {
+      missingFields.push("description");
+    }
+
+    if (getCatalogImages(product).length === 0) {
+      missingFields.push("image_link");
+    }
+
+    console.warn(
+      `[Catalog Feed] Excluded ${slug}: missing required catalog data`,
+      {
+        productId: product.id,
+        missingFields,
+        mediaCount: product.media?.length ?? 0,
+      },
+    );
+
+    return null;
   }
 
   return item;
