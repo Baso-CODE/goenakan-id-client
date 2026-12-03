@@ -38,8 +38,9 @@ export function ArticleContent({ content }: ArticleContentProps) {
     <div className="w-full min-w-0 bg-white">
       <div
         ref={ref}
+        data-wa-cta="article_body"
         className="
-          article-richtext
+        article-richtext
           prose prose-stone
           w-full max-w-none min-w-0
 
