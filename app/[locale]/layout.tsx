@@ -29,14 +29,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "Goenakan Indonesia",
     description: "Platform Goenakan Indonesia",
-    verification: settings.googleSiteVerification
-      ? {
-          google: settings.googleSiteVerification,
-        }
-      : undefined,
+
+    verification: {
+      ...(settings.googleSiteVerification
+        ? {
+            google: settings.googleSiteVerification,
+          }
+        : {}),
+
+      other: {
+        "facebook-domain-verification": "6gageuy5d76hbl2vayxyb8stuv2v66",
+      },
+    },
   };
 }
-
 export default async function RootLayout({
   children,
   params,
