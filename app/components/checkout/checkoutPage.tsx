@@ -8,7 +8,18 @@ import {
 import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
 import { cartToEcommerceItems } from "@/app/lib/tracking/ecommerce";
 import { getAttribution } from "@/app/lib/tracking/getAttribution";
-import { useCartStore } from "@/app/store/useCartStore";
+import {
+  readCheckoutCart,
+  removeOrderedCartItems,
+} from "@/app/store/useCartStore";
+
+import {
+  clearCheckoutSelection,
+  readCheckoutSelection,
+} from "@/app/lib/cart/checkoutSelection";
+
+import { isSameCartConfiguration } from "@/app/lib/cart/cartItemIdentity";
+import type { CartItemUI } from "@/app/types/itemCart/cartItemUI.type";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import { Badge } from "@/components/ui/badge";
@@ -48,8 +59,9 @@ import { useSession } from "next-auth/react";
 import { useLocale } from "next-intl";
 import Image from "next/image";
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AddressManager } from "../profile/addressManager";
 
 interface CustomerAddress {
   id: string;
@@ -110,11 +122,11 @@ function RegionCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-[--radix-popover-trigger-width] p-0"
+          className="w-[var(--radix-popover-trigger-width)] p-0"
           align="start">
           <Command>
             <CommandInput placeholder="Cari..." className="text-sm" />
-            <CommandList>
+            <CommandList className="max-h-[240px] overflow-y-auto overscroll-contain touch-pan-y">
               {loading ? (
                 <div className="py-6 text-center text-sm text-muted-foreground">
                   Loading data...
@@ -196,13 +208,104 @@ function getCustomizationDetails(
   }
 }
 
+interface CheckoutState {
+  scope: string;
+  status: "loading" | "ready" | "error";
+  items: CartItemUI[];
+  currencyCode: string;
+}
+
+const EMPTY_CHECKOUT_ITEMS: CartItemUI[] = [];
 export default function CheckoutPage() {
   const router = useRouter();
   const locale = useLocale();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
+
   const token = session?.user?.accessToken;
 
-  const { cartItems, fetchCart, clearCart, currencyCode } = useCartStore();
+  const checkoutScope =
+    sessionStatus === "loading"
+      ? null
+      : sessionStatus === "authenticated"
+        ? session?.user?.id && token
+          ? `user:${session.user.id}`
+          : null
+        : "guest";
+
+  const [checkoutState, setCheckoutState] = useState<CheckoutState>({
+    scope: "",
+    status: "loading",
+    items: [],
+    currencyCode: "IDR",
+  });
+
+  const checkoutReady =
+    checkoutScope !== null &&
+    checkoutState.scope === checkoutScope &&
+    checkoutState.status === "ready";
+
+  const cartItems = checkoutReady ? checkoutState.items : EMPTY_CHECKOUT_ITEMS;
+
+  const currencyCode = checkoutReady ? checkoutState.currencyCode : "IDR";
+
+  useEffect(() => {
+    if (!checkoutScope) return;
+
+    let cancelled = false;
+
+    const loadSelectedItems = async () => {
+      setCheckoutState({
+        scope: checkoutScope,
+        status: "loading",
+        items: [],
+        currencyCode: "IDR",
+      });
+
+      try {
+        const ids = readCheckoutSelection(checkoutScope);
+
+        if (!ids?.length) {
+          throw new Error("No selected checkout items.");
+        }
+
+        const freshCart = await readCheckoutCart(token);
+
+        const items = freshCart.items.filter((item) =>
+          ids.includes(String(item.id)),
+        );
+
+        if (items.length !== ids.length || items.length === 0) {
+          throw new Error("Selected cart items changed.");
+        }
+
+        if (!cancelled) {
+          setCheckoutState({
+            scope: checkoutScope,
+            status: "ready",
+            items,
+            currencyCode: freshCart.currencyCode,
+          });
+        }
+      } catch (error) {
+        console.error("Checkout preparation error:", error);
+
+        if (!cancelled) {
+          setCheckoutState({
+            scope: checkoutScope,
+            status: "error",
+            items: [],
+            currencyCode: "IDR",
+          });
+        }
+      }
+    };
+
+    void loadSelectedItems();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutScope, token]);
 
   // ==========================================
   // GTM - BEGIN CHECKOUT
@@ -256,7 +359,14 @@ export default function CheckoutPage() {
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
   const [userAddresses, setUserAddresses] = useState<CustomerAddress[]>([]);
+
   const [showAddressModal, setShowAddressModal] = useState(false);
+
+  const [showAddAddressDialog, setShowAddAddressDialog] = useState(false);
+
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
+    null,
+  );
 
   // Form State mencakup subDistrict (Kelurahan)
   const [form, setForm] = useState({
@@ -429,8 +539,10 @@ export default function CheckoutPage() {
   const totalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   const [isProcessing, setIsProcessing] = useState(false);
-
+  const placingOrderRef = useRef(false);
   const applyAddressToForm = (addr: CustomerAddress) => {
+    setSelectedAddressId(addr.id);
+
     setForm((prev) => ({
       ...prev,
       fullName: addr.recipient,
@@ -446,15 +558,105 @@ export default function CheckoutPage() {
     }));
   };
 
+  const handleAddressCreated = (address: CustomerAddress) => {
+    setUserAddresses((previous) => {
+      const remaining = previous
+        .filter((item) => item.id !== address.id)
+        .map((item) =>
+          address.isDefault ? { ...item, isDefault: false } : item,
+        );
+
+      return [address, ...remaining].sort(
+        (a, b) => Number(b.isDefault) - Number(a.isDefault),
+      );
+    });
+
+    applyAddressToForm(address);
+
+    setShowAddAddressDialog(false);
+    setShowAddressModal(false);
+  };
+
   const handlePlaceOrder = async () => {
-    if (!form.fullName || !form.phone || !form.address) {
-      toast.error("Mohon lengkapi data pengiriman Anda.");
+    if (
+      placingOrderRef.current ||
+      !checkoutReady ||
+      !checkoutScope ||
+      cartItems.length === 0 ||
+      isLoadingProfile
+    ) {
       return;
     }
 
+    if (!form.fullName || !form.phone || !form.address) {
+      toast.error(
+        locale === "en"
+          ? "Please complete your shipping information."
+          : "Mohon lengkapi data pengiriman Anda.",
+      );
+      return;
+    }
+
+    placingOrderRef.current = true;
     setIsProcessing(true);
+
+    let createdOrderId: string | null = null;
+    let orderRequestStarted = false;
+
     try {
       const attribution = await getAttribution();
+
+      const freshCart = await readCheckoutCart(token);
+
+      const ids = readCheckoutSelection(checkoutScope);
+
+      if (!ids?.length) {
+        throw new Error(
+          locale === "en"
+            ? "Please select your products again."
+            : "Silakan pilih kembali produk Anda.",
+        );
+      }
+
+      const orderedItems = freshCart.items.filter((item) =>
+        ids.includes(String(item.id)),
+      );
+
+      const cartChanged =
+        orderedItems.length !== ids.length ||
+        orderedItems.length !== cartItems.length ||
+        freshCart.currencyCode !== currencyCode ||
+        orderedItems.some((item) => {
+          const previous = cartItems.find(
+            (entry) => String(entry.id) === String(item.id),
+          );
+
+          return (
+            !previous ||
+            previous.quantity !== item.quantity ||
+            previous.price !== item.price ||
+            !isSameCartConfiguration(previous, item)
+          );
+        });
+
+      if (cartChanged || orderedItems.length === 0) {
+        toast.error(
+          locale === "en"
+            ? "Your cart has changed. Please review it again."
+            : "Keranjang Anda berubah. Silakan periksa kembali.",
+        );
+
+        router.push("/cart");
+        return;
+      }
+
+      const orderSubtotal = orderedItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      );
+
+      orderRequestStarted = true;
+
       const createOrderRes = await fetch(`${apiUrl}/web-orders`, {
         method: "POST",
         headers: {
@@ -463,7 +665,7 @@ export default function CheckoutPage() {
         },
         body: JSON.stringify({
           form,
-          items: cartItems.map((item) => ({
+          items: orderedItems.map((item) => ({
             productId: item.productId,
             variantId: item.variantId,
             name: item.name,
@@ -474,27 +676,70 @@ export default function CheckoutPage() {
             notes: item.notes ?? null,
           })),
           note,
-          subtotal,
+          subtotal: orderSubtotal,
           shippingCost: 0,
-          totalAmount: total,
+          totalAmount: orderSubtotal,
           attribution,
         }),
       });
 
       const orderData = await createOrderRes.json();
-      if (!orderData.success)
-        throw new Error(orderData.message || "Gagal membuat pesanan.");
 
-      const newOrderId = orderData.data.id;
+      if (!createOrderRes.ok || !orderData.success || !orderData.data?.id) {
+        throw new Error(
+          orderData.message ||
+            (locale === "en"
+              ? "Failed to create order."
+              : "Gagal membuat pesanan."),
+        );
+      }
+
+      const newOrderId = String(orderData.data.id);
+
+      createdOrderId = newOrderId;
+
+      // Pertahankan guest order access existing.
       if (!token) {
         const guestToken = orderData.data.guestAccessToken;
 
         if (!guestToken) {
-          throw new Error("Guest access token tidak tersedia");
+          throw new Error(
+            locale === "en"
+              ? "Guest access token is missing."
+              : "Guest access token tidak tersedia.",
+          );
         }
 
         saveGuestOrderToken(newOrderId, guestToken);
       }
+
+      // Pesanan sudah dibuat oleh backend.
+      // Hapus hanya produk yang masuk pesanan tersebut.
+      try {
+        const failedIds = await removeOrderedCartItems(
+          orderedItems,
+          freshCart,
+          token,
+        );
+
+        if (failedIds.length > 0) {
+          toast.warning(
+            locale === "en"
+              ? "Order created, but some cart items need to be reviewed."
+              : "Pesanan dibuat, tetapi beberapa item keranjang perlu diperiksa.",
+          );
+        }
+      } catch (cleanupError) {
+        console.error("Order cart cleanup failed:", cleanupError);
+
+        toast.warning(
+          locale === "en"
+            ? "Order created. Please review your remaining cart."
+            : "Pesanan dibuat. Silakan periksa sisa keranjang Anda.",
+        );
+      }
+
+      clearCheckoutSelection();
 
       const payRes = await fetch(`${apiUrl}/web-orders/${newOrderId}/pay`, {
         method: "POST",
@@ -505,51 +750,100 @@ export default function CheckoutPage() {
       });
 
       const payData = await payRes.json();
-      if (!payData.success)
-        throw new Error("Gagal mendapatkan token pembayaran.");
+
+      if (!payRes.ok || !payData.success) {
+        throw new Error(
+          locale === "en"
+            ? "Failed to prepare payment."
+            : "Gagal menyiapkan pembayaran.",
+        );
+      }
 
       const snapTokenFromApi = payData.data?.token;
       const redirectUrl = payData.data?.redirect_url;
 
+      let redirected = false;
+
+      const redirectToOrder = (paymentStatus: "success" | "pending") => {
+        if (redirected) return;
+
+        redirected = true;
+
+        router.push(`/order-status?id=${newOrderId}&status=${paymentStatus}`);
+      };
+
       if (snapTokenFromApi && window.snap?.pay) {
         window.snap.pay(snapTokenFromApi, {
-          onSuccess: async function () {
-            toast.success("Pembayaran diterima. Sedang memverifikasi pesanan.");
-            await clearCart(token || undefined);
-            router.push(`/order-status?id=${newOrderId}&status=success`);
-          },
-          onPending: async function () {
-            toast.info("Menunggu pembayaran Anda.");
-            await clearCart(token || undefined);
-            router.push(`/order-status?id=${newOrderId}&status=pending`);
-          },
-          onError: function () {
-            toast.error("Pembayaran gagal.");
-          },
-          onClose: async function () {
-            toast.warning("Anda belum menyelesaikan pembayaran.");
-            await clearCart(token || undefined);
+          onSuccess: function () {
+            toast.success(
+              locale === "en"
+                ? "Payment received. Verifying your order."
+                : "Pembayaran diterima. Sedang memverifikasi pesanan.",
+            );
 
-            if (token) {
-              router.push("/profile?tab=orders");
-            } else {
-              router.push(`/order-status?id=${newOrderId}&status=pending`);
-            }
+            redirectToOrder("success");
+          },
+
+          onPending: function () {
+            toast.info(
+              locale === "en"
+                ? "Waiting for your payment."
+                : "Menunggu pembayaran Anda.",
+            );
+
+            redirectToOrder("pending");
+          },
+
+          onError: function () {
+            toast.error(
+              locale === "en"
+                ? "Payment failed. Please retry from your order page."
+                : "Pembayaran gagal. Silakan coba kembali dari halaman pesanan.",
+            );
+
+            redirectToOrder("pending");
+          },
+
+          onClose: function () {
+            toast.warning(
+              locale === "en"
+                ? "Your payment is not completed."
+                : "Anda belum menyelesaikan pembayaran.",
+            );
+
+            redirectToOrder("pending");
           },
         });
       } else if (redirectUrl) {
         window.location.assign(redirectUrl);
       } else {
         throw new Error(
-          "Sesi pembayaran Midtrans tidak tersedia. Silakan coba kembali.",
+          locale === "en"
+            ? "Payment session is unavailable."
+            : "Sesi pembayaran tidak tersedia.",
         );
       }
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      toast.error(errorMessage || "Terjadi kesalahan.");
+      const message = error instanceof Error ? error.message : String(error);
+
+      toast.error(message);
+
+      if (createdOrderId) {
+        router.push(`/order-status?id=${createdOrderId}&status=pending`);
+      } else if (orderRequestStarted) {
+        toast.warning(
+          locale === "en"
+            ? "Order creation could not be confirmed. Check your orders before trying again."
+            : "Pembuatan pesanan belum dapat dikonfirmasi. Periksa pesanan Anda sebelum mencoba kembali.",
+        );
+      }
     } finally {
-      setIsProcessing(false);
+      // Jangan membuka kembali tombol ketika order mungkin
+      // sudah dibuat atau popup pembayaran sedang aktif.
+      if (!orderRequestStarted) {
+        placingOrderRef.current = false;
+        setIsProcessing(false);
+      }
     }
   };
 
@@ -585,7 +879,6 @@ export default function CheckoutPage() {
     };
 
     loadProfileAddress();
-    if (cartItems.length === 0) fetchCart(token);
   }, [token]);
 
   const handleChange = (
@@ -593,12 +886,29 @@ export default function CheckoutPage() {
   ) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
+  if (
+    sessionStatus === "loading" ||
+    (checkoutScope !== null &&
+      (checkoutState.scope !== checkoutScope ||
+        checkoutState.status === "loading"))
+  ) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-stone-50 gap-3">
+        <Loader2 className="h-6 w-6 animate-spin text-stone-500" />
 
+        <p className="text-sm text-stone-500">
+          {locale === "en" ? "Preparing checkout..." : "Menyiapkan checkout..."}
+        </p>
+      </div>
+    );
+  }
   if (cartItems.length === 0) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-stone-50 gap-4">
         <p className="text-stone-500 uppercase tracking-widest text-sm">
-          Keranjang Anda kosong
+          {locale === "en"
+            ? "Please return to your cart and select the products you want to purchase."
+            : "Silakan kembali ke keranjang dan pilih produk yang ingin dibeli."}{" "}
         </p>
         <Button asChild className="bg-[#463b34] rounded-none">
           <Link href="/products">Kembali Belanja</Link>
@@ -631,12 +941,26 @@ export default function CheckoutPage() {
                   <h2 className="text-sm font-bold uppercase tracking-widest text-stone-800 flex items-center gap-2">
                     <MapPin className="w-4 h-4" /> Shipping Address
                   </h2>
-                  {token && userAddresses.length > 0 && (
+                  {token && (
                     <Button
+                      type="button"
                       variant="link"
-                      onClick={() => setShowAddressModal(true)}
+                      disabled={isProcessing || isLoadingProfile}
+                      onClick={() => {
+                        if (userAddresses.length > 0) {
+                          setShowAddressModal(true);
+                        } else {
+                          setShowAddAddressDialog(true);
+                        }
+                      }}
                       className="text-xs text-blue-600 p-0 h-auto font-bold uppercase tracking-tighter">
-                      Change Address
+                      {userAddresses.length > 0
+                        ? locale === "en"
+                          ? "Change Address"
+                          : "Ubah Alamat"
+                        : locale === "en"
+                          ? "+ Add New Address"
+                          : "+ Tambah Alamat Baru"}
                     </Button>
                   )}
                 </div>
@@ -725,14 +1049,14 @@ export default function CheckoutPage() {
                           </Button>
                         </PopoverTrigger>
                         <PopoverContent
-                          className="w-[--radix-popover-trigger-width] p-0"
+                          className="w-[var(--radix-popover-trigger-width)] p-0"
                           align="start">
                           <Command>
                             <CommandInput
                               placeholder="Cari negara..."
                               className="text-sm"
                             />
-                            <CommandList>
+                            <CommandList className="max-h-[240px] overflow-y-auto overscroll-contain touch-pan-y">
                               <CommandEmpty>Tidak ditemukan.</CommandEmpty>
                               <CommandGroup>
                                 {countries.map((c) => (
@@ -1301,7 +1625,12 @@ export default function CheckoutPage() {
 
                   <Button
                     onClick={handlePlaceOrder}
-                    disabled={isProcessing}
+                    disabled={
+                      isProcessing ||
+                      isLoadingProfile ||
+                      !checkoutReady ||
+                      cartItems.length === 0
+                    }
                     className="w-full bg-[#463b34] hover:bg-stone-800 text-white text-xs font-bold tracking-[0.2em] rounded-none py-6 transition-all">
                     {isProcessing ? "PROCESSING..." : "CONFIRM ORDER"}
                   </Button>
@@ -1345,7 +1674,7 @@ export default function CheckoutPage() {
                   }}
                   className={cn(
                     "p-4 border cursor-pointer transition-all group relative",
-                    form.address === addr.fullAddress
+                    selectedAddressId === addr.id
                       ? "border-[#463b34] bg-stone-50/50"
                       : "border-stone-200 hover:border-stone-400",
                   )}>
@@ -1378,14 +1707,31 @@ export default function CheckoutPage() {
 
             <div className="p-4 border-t border-stone-100 bg-stone-50 text-center">
               <Button
-                asChild
+                type="button"
                 variant="outline"
+                onClick={() => {
+                  setShowAddressModal(false);
+                  setShowAddAddressDialog(true);
+                }}
                 className="w-full rounded-none border-stone-300 text-[10px] font-bold tracking-widest uppercase py-6">
-                <Link href="/profile?tab=address">+ Add New Address</Link>
+                {locale === "en" ? "+ Add New Address" : "+ Tambah Alamat Baru"}
               </Button>
             </div>
           </Card>
         </div>
+      )}
+      {token && showAddAddressDialog && (
+        <AddressManager
+          addOnly
+          onCreated={handleAddressCreated}
+          onClose={() => {
+            setShowAddAddressDialog(false);
+
+            if (userAddresses.length > 0) {
+              setShowAddressModal(true);
+            }
+          }}
+        />
       )}
     </>
   );

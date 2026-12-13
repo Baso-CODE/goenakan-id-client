@@ -654,3 +654,145 @@ function formatCartItems(items: any[]): CartItemUI[] {
     };
   });
 }
+
+interface CheckoutCartData {
+  items: CartItemUI[];
+  currencyCode: string;
+  guestSource: CartItemUI[];
+}
+
+export async function readCheckoutCart(
+  token?: string,
+): Promise<CheckoutCartData> {
+  const country = getUserCountryFromCookie() || "ID";
+
+  const guestSource = token ? [] : readGuestCart();
+
+  if (!token && guestSource.length === 0) {
+    return {
+      items: [],
+      currencyCode: "IDR",
+      guestSource: [],
+    };
+  }
+
+  const res = await fetch(
+    token ? `${apiUrl}/cart` : `${apiUrl}/cart/guest-calculate`,
+    {
+      method: token ? "GET" : "POST",
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        "x-country": country,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      ...(token
+        ? {}
+        : {
+            body: JSON.stringify({
+              items: guestSource,
+            }),
+          }),
+    },
+  );
+
+  const result = await res.json();
+
+  if (!res.ok || !result.success || !Array.isArray(result.data?.items)) {
+    throw new Error("Failed to load checkout cart.");
+  }
+
+  return {
+    items: token ? formatCartItems(result.data.items) : result.data.items,
+    currencyCode: result.data.currencyCode || "IDR",
+    guestSource,
+  };
+}
+
+export async function removeOrderedCartItems(
+  orderedItems: CartItemUI[],
+  snapshot: CheckoutCartData,
+  token?: string,
+): Promise<string[]> {
+  const orderedIds = new Set(orderedItems.map((item) => String(item.id)));
+
+  const failedIds: string[] = [];
+
+  if (token) {
+    const latest = await readCheckoutCart(token);
+
+    for (const ordered of orderedItems) {
+      const current = latest.items.find(
+        (item) => String(item.id) === String(ordered.id),
+      );
+
+      if (!current) continue;
+
+      if (
+        current.quantity !== ordered.quantity ||
+        !isSameCartConfiguration(current, ordered)
+      ) {
+        failedIds.push(String(ordered.id));
+        continue;
+      }
+
+      try {
+        const res = await fetch(
+          `${apiUrl}/cart/${encodeURIComponent(String(ordered.id))}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "x-country": getUserCountryFromCookie() || "ID",
+            },
+          },
+        );
+
+        const result = await res.json();
+
+        if (!res.ok || !result.success) {
+          failedIds.push(String(ordered.id));
+        }
+      } catch {
+        failedIds.push(String(ordered.id));
+      }
+    }
+  } else {
+    const currentCart = readGuestCart();
+
+    const remainingItems = currentCart.filter((item) => {
+      const id = String(item.id);
+
+      if (!orderedIds.has(id)) return true;
+
+      const original = snapshot.guestSource.find(
+        (entry) => String(entry.id) === id,
+      );
+
+      if (
+        !original ||
+        original.quantity !== item.quantity ||
+        !isSameCartConfiguration(original, item)
+      ) {
+        failedIds.push(id);
+        return true;
+      }
+
+      return false;
+    });
+
+    if (remainingItems.length !== currentCart.length) {
+      localStorage.setItem("guest_cart", JSON.stringify(remainingItems));
+    }
+  }
+
+  // Refresh state berdasarkan kondisi cart terbaru.
+  const latestCart = await readCheckoutCart(token);
+
+  useCartStore.setState({
+    cartItems: latestCart.items,
+    currencyCode: latestCart.currencyCode,
+  });
+
+  return failedIds;
+}

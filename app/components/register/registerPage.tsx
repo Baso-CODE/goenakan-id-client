@@ -4,6 +4,7 @@ import { pushDataLayer } from "@/app/lib/tracking/dataLayer";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { User, Users } from "lucide-react";
@@ -170,9 +171,9 @@ export default function RegisterPage() {
             required
             className={inputClass}
           />
-          <Input
+          <PasswordInput
+            key={accountType}
             name="password"
-            type="password"
             placeholder={t("passwordPlaceholder")}
             value={
               accountType === "individual"
@@ -186,6 +187,7 @@ export default function RegisterPage() {
             }
             required
             className={inputClass}
+            autoComplete="new-password"
           />
 
           {accountType === "individual" ? (

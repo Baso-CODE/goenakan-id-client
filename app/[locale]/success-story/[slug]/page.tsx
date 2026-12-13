@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 
 export default function SuccessStoryDetail() {
   const locale = useLocale();
+  const isEn = locale === "en";
   const params = useParams();
   const slug = params.slug as string;
 
@@ -50,7 +51,7 @@ export default function SuccessStoryDetail() {
   if (!story) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center text-stone-500">
-        Cerita tidak ditemukan.
+        {isEn ? "Story not found." : "Cerita tidak ditemukan."}
       </div>
     );
   }
@@ -64,7 +65,7 @@ export default function SuccessStoryDetail() {
             {story.title}
           </h1>
           <p className="text-stone-500 text-sm md:text-base font-medium tracking-wide uppercase">
-            A Success Story from{" "}
+            {isEn ? "A Success Story from" : "Kisah Sukses dari"}{" "}
             <span className="font-bold text-stone-800">{story.clientName}</span>
           </p>
         </div>
@@ -110,7 +111,9 @@ export default function SuccessStoryDetail() {
               </div>
             ) : (
               <div className="aspect-3/4 bg-stone-100 flex items-center justify-center rounded-sm">
-                <span className="text-stone-400 text-sm">No Media</span>
+                <span className="text-stone-400 text-sm">
+                  {isEn ? "No Media" : "Tidak Ada Media"}
+                </span>
               </div>
             )}
 

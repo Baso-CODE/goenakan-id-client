@@ -50,11 +50,28 @@
     "button": "Mulai Wujudkan Idemu",
     "whatsappMessage": "Halo, saya tertarik untuk mendiskusikan custom project dengan Goenakan Indonesia."
   },
-
-  "Footer": {
-    "aboutUsTitle": "Tentang Kami",
-    "aboutUsDesc": "Goenakan Indonesia menempatkan keberlanjutan sebagai inti dari setiap produk yang kami hadirkan. Untuk brand yang memahami bahwa kualitas sejati berarti bertanggung jawab terhadap lingkungan, bukan sekadar menghasilkan produk."
-  },
+"Footer": {
+  "aboutUsTitle": "Tentang Kami",
+  "aboutUsDesc": "Goenakan Indonesia menempatkan keberlanjutan sebagai inti dari setiap produk yang kami hadirkan. Untuk brand yang memahami bahwa kualitas sejati berarti bertanggung jawab terhadap lingkungan, bukan sekadar menghasilkan produk.",
+  "company": "Perusahaan",
+  "aboutUs": "Tentang Kami",
+  "contact": "Kontak",
+  "article": "Artikel",
+  "successStories": "Kisah Sukses",
+  "explore": "Jelajahi",
+  "allProducts": "Semua Produk",
+  "followUs": "Ikuti Kami",
+  "help": "Bantuan",
+  "faq": "Pertanyaan Umum",
+  "ourPolicy": "Kebijakan Kami",
+  "bestPriceGuarantee": "Garansi Harga Terbaik",
+  "paymentMethod": "Metode Pembayaran",
+  "marketplace": "Marketplace",
+  "privacyPolicy": "Kebijakan Privasi",
+  "cookiePolicy": "Kebijakan Cookie",
+  "termsOfService": "Syarat dan Ketentuan",
+  "copyright": "Hak Cipta © Goenakan Indonesia 2026"
+},
   
   "Navbar": {
     "home": "Beranda",

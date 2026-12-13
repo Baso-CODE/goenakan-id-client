@@ -1,18 +1,22 @@
 "use client";
 
+import { saveCheckoutSelection } from "@/app/lib/cart/checkoutSelection";
 import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
 import { cartToEcommerceItems } from "@/app/lib/tracking/ecommerce";
 import { useCartStore } from "@/app/store/useCartStore";
+import { formatAttributeLabel } from "@/app/utils/formatAttributeLabel";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Link } from "@/i18n/routing";
+import { Link, useRouter } from "@/i18n/routing";
 import { Loader2, Minus, Plus } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { OrderTracking } from "./orderTracking";
 
 interface CustomizationZone {
@@ -42,13 +46,70 @@ function getCustomizationDetails(
 
 export default function CartPage() {
   const t = useTranslations("Cart");
+  const locale = useLocale();
+  const isEn = locale === "en";
 
+  const [isCartUpdating, setIsCartUpdating] = useState(false);
+  const cartUpdatingRef = useRef(false);
   const { data: session, status } = useSession();
 
   const token = session?.user?.accessToken;
 
   const { cartItems, loading, fetchCart, updateQty, removeItem, currencyCode } =
     useCartStore();
+  const handleQuantityChange = async (
+    id: string | number,
+    nextQuantity: number,
+  ) => {
+    if (cartUpdatingRef.current || useCartStore.getState().loading) {
+      return;
+    }
+
+    const currentItem = useCartStore
+      .getState()
+      .cartItems.find((item) => item.id === id);
+
+    if (!currentItem) return;
+
+    if (!Number.isSafeInteger(nextQuantity) || nextQuantity < 1) {
+      toast.error(
+        isEn
+          ? "Please enter a valid quantity."
+          : "Masukkan jumlah produk yang valid.",
+      );
+      return;
+    }
+
+    if (nextQuantity === currentItem.quantity) return;
+
+    const delta = nextQuantity - currentItem.quantity;
+
+    cartUpdatingRef.current = true;
+    setIsCartUpdating(true);
+
+    try {
+      await updateQty(id, delta, token);
+    } finally {
+      cartUpdatingRef.current = false;
+      setIsCartUpdating(false);
+    }
+  };
+
+  const handleRemoveItem = async (id: string | number) => {
+    if (cartUpdatingRef.current || useCartStore.getState().loading) {
+      return;
+    }
+
+    cartUpdatingRef.current = true;
+    setIsCartUpdating(true);
+
+    try {
+      await removeItem(id, token);
+    } finally {
+      cartUpdatingRef.current = false;
+      setIsCartUpdating(false);
+    }
+  };
 
   const [activeTab, setActiveTab] = useState("cart");
 
@@ -58,6 +119,48 @@ export default function CartPage() {
 
   const cartKey =
     status === "authenticated" ? `user:${session?.user?.id || ""}` : "guest";
+  const router = useRouter();
+
+  const [selection, setSelection] = useState<{
+    scope: string;
+    excludedIds: string[];
+  }>({
+    scope: "",
+    excludedIds: [],
+  });
+
+  const excludedIds = selection.scope === cartKey ? selection.excludedIds : [];
+
+  const selectedCartItems = cartItems.filter(
+    (item) => !excludedIds.includes(String(item.id)),
+  );
+
+  const allSelected =
+    cartItems.length > 0 && selectedCartItems.length === cartItems.length;
+
+  const partiallySelected = selectedCartItems.length > 0 && !allSelected;
+
+  const toggleCartItem = (id: string | number, checked: boolean) => {
+    const itemId = String(id);
+
+    setSelection((previous) => {
+      const currentIds = previous.scope === cartKey ? previous.excludedIds : [];
+
+      return {
+        scope: cartKey,
+        excludedIds: checked
+          ? currentIds.filter((value) => value !== itemId)
+          : [...new Set([...currentIds, itemId])],
+      };
+    });
+  };
+
+  const toggleAllCartItems = (checked: boolean) => {
+    setSelection({
+      scope: cartKey,
+      excludedIds: checked ? [] : cartItems.map((item) => String(item.id)),
+    });
+  };
 
   // ==========================================
   // FETCH CART
@@ -126,12 +229,44 @@ export default function CartPage() {
     }
   }, [activeTab, status, loading, readyCartKey, cartKey, cartItems]);
 
-  const totalPrice = cartItems.reduce(
+  const totalPrice = selectedCartItems.reduce(
     (acc, item) => acc + item.price * item.quantity,
     0,
   );
-  const totalItems = cartItems.reduce((a, b) => a + b.quantity, 0);
 
+  const totalItems = selectedCartItems.reduce(
+    (acc, item) => acc + item.quantity,
+    0,
+  );
+
+  const handleCheckout = () => {
+    if (
+      cartUpdatingRef.current ||
+      useCartStore.getState().loading ||
+      status === "loading" ||
+      readyCartKey !== cartKey ||
+      selectedCartItems.length === 0
+    ) {
+      return;
+    }
+
+    if (status === "authenticated" && (!session?.user?.id || !token)) {
+      return;
+    }
+
+    try {
+      saveCheckoutSelection(
+        cartKey,
+        selectedCartItems.map((item) => item.id),
+      );
+
+      router.push("/checkout");
+    } catch {
+      toast.error(
+        isEn ? "Unable to prepare checkout." : "Gagal menyiapkan checkout.",
+      );
+    }
+  };
   return (
     <div className="min-h-screen bg-stone-50 pt-4">
       <div className="container">
@@ -172,10 +307,35 @@ export default function CartPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                <p className="text-base font-semibold text-stone-700 uppercase tracking-widest pb-3 border-b border-stone-200">
-                  {t("table.product")}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-200">
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id="select-all-cart"
+                      checked={
+                        allSelected
+                          ? true
+                          : partiallySelected
+                            ? "indeterminate"
+                            : false
+                      }
+                      disabled={isCartUpdating || loading}
+                      onCheckedChange={(checked) =>
+                        toggleAllCartItems(checked === true)
+                      }
+                    />
 
+                    <label
+                      htmlFor="select-all-cart"
+                      className="text-sm font-semibold text-stone-700 cursor-pointer">
+                      {isEn ? "Select All" : "Pilih Semua"}
+                    </label>
+                  </div>
+
+                  <span className="text-xs text-stone-500">
+                    {selectedCartItems.length}/{cartItems.length}{" "}
+                    {isEn ? "selected" : "dipilih"}
+                  </span>
+                </div>
                 <div className="flex flex-col">
                   {cartItems.map((item, i) => {
                     const customData =
@@ -185,7 +345,21 @@ export default function CartPage() {
 
                     return (
                       <div key={item.id}>
-                        <div className="flex gap-5 py-6">
+                        <div className="flex gap-3 sm:gap-5 py-6">
+                          <div className="flex items-start pt-2 shrink-0">
+                            <Checkbox
+                              checked={!excludedIds.includes(String(item.id))}
+                              disabled={isCartUpdating || loading}
+                              aria-label={
+                                isEn
+                                  ? `Select ${item.name}`
+                                  : `Pilih ${item.name}`
+                              }
+                              onCheckedChange={(checked) =>
+                                toggleCartItem(item.id, checked === true)
+                              }
+                            />
+                          </div>
                           <div className="relative w-28 h-28 shrink-0 bg-stone-100 rounded-sm overflow-hidden border border-stone-200">
                             <Image
                               src={item.image}
@@ -241,14 +415,20 @@ export default function CartPage() {
                                   </p>
                                 )}
 
-                                {/* Tampilkan Atribut Tambahan / Modifier jika ada */}
+                                {/* Product attributes */}
                                 {customData?.resolvedAttributes?.map(
-                                  (attr: any, idx: number) => (
-                                    <p key={idx}>
+                                  (
+                                    attr: {
+                                      name: string;
+                                      modifier: number;
+                                    },
+                                    idx: number,
+                                  ) => (
+                                    <p key={idx} className="wrap-break-words">
                                       <span className="font-medium text-stone-600">
-                                        Pilihan:
+                                        {isEn ? "Option" : "Pilihan"}:
                                       </span>{" "}
-                                      {attr.name}
+                                      {formatAttributeLabel(attr.name)}
                                       {attr.modifier > 0 && (
                                         <span className="text-emerald-600 ml-1">
                                           (+
@@ -272,7 +452,7 @@ export default function CartPage() {
                               {getCustomizationDetails(item.customization) && (
                                 <div className="mt-3 p-2.5 bg-stone-100 rounded-sm border border-stone-200 self-start max-w-sm">
                                   <p className="text-[9px] font-bold text-stone-600 uppercase tracking-widest mb-1.5">
-                                    Logo Kustom:
+                                    {isEn ? "Custom Logo" : "Logo Kustom"}:
                                   </p>
                                   <div className="flex flex-col gap-1.5">
                                     {getCustomizationDetails(
@@ -317,29 +497,128 @@ export default function CartPage() {
                               </p>
                               <div className="flex items-center gap-1">
                                 <Button
+                                  type="button"
                                   variant="outline"
                                   size="icon"
                                   className="w-6 h-6 rounded-sm border-stone-300"
-                                  onClick={() => updateQty(item.id, -1, token)}
-                                  disabled={item.quantity <= 1}>
+                                  disabled={
+                                    item.quantity <= 1 ||
+                                    isCartUpdating ||
+                                    loading
+                                  }
+                                  aria-label={
+                                    isEn
+                                      ? "Decrease quantity"
+                                      : "Kurangi jumlah"
+                                  }
+                                  onClick={() =>
+                                    void handleQuantityChange(
+                                      item.id,
+                                      item.quantity - 1,
+                                    )
+                                  }>
                                   <Minus className="w-3 h-3" />
                                 </Button>
-                                <span className="text-sm w-8 text-center font-medium text-stone-800">
-                                  {item.quantity}
-                                </span>
+
+                                <input
+                                  key={`${item.id}-${item.quantity}`}
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  defaultValue={item.quantity}
+                                  disabled={isCartUpdating || loading}
+                                  autoComplete="off"
+                                  aria-label={
+                                    isEn
+                                      ? `Quantity for ${item.name}`
+                                      : `Jumlah ${item.name}`
+                                  }
+                                  className="h-7 w-14 sm:w-16 rounded-sm border border-stone-300 bg-white text-center text-sm font-medium text-stone-800 outline-none transition-colors focus:border-stone-600 focus:ring-1 focus:ring-stone-400 disabled:opacity-50"
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  onBlur={(e) => {
+                                    const input = e.currentTarget;
+                                    const rawValue = input.value.trim();
+
+                                    const currentQuantity =
+                                      useCartStore
+                                        .getState()
+                                        .cartItems.find(
+                                          (cartItem) => cartItem.id === item.id,
+                                        )?.quantity ?? item.quantity;
+
+                                    if (
+                                      !/^\d+$/.test(rawValue) ||
+                                      !Number.isSafeInteger(Number(rawValue)) ||
+                                      Number(rawValue) < 1
+                                    ) {
+                                      input.value = String(currentQuantity);
+
+                                      toast.error(
+                                        isEn
+                                          ? "Please enter a valid quantity."
+                                          : "Masukkan jumlah produk yang valid.",
+                                      );
+                                      return;
+                                    }
+
+                                    const nextQuantity = Number(rawValue);
+
+                                    input.value = String(currentQuantity);
+
+                                    void handleQuantityChange(
+                                      item.id,
+                                      nextQuantity,
+                                    );
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      e.currentTarget.blur();
+                                    }
+
+                                    if (e.key === "Escape") {
+                                      e.currentTarget.value = String(
+                                        item.quantity,
+                                      );
+                                      e.currentTarget.blur();
+                                    }
+                                  }}
+                                />
+
                                 <Button
+                                  type="button"
                                   variant="outline"
                                   size="icon"
                                   className="w-6 h-6 rounded-sm border-stone-300"
-                                  onClick={() => updateQty(item.id, 1, token)}>
+                                  disabled={isCartUpdating || loading}
+                                  aria-label={
+                                    isEn ? "Increase quantity" : "Tambah jumlah"
+                                  }
+                                  onClick={() =>
+                                    void handleQuantityChange(
+                                      item.id,
+                                      item.quantity + 1,
+                                    )
+                                  }>
                                   <Plus className="w-3 h-3" />
                                 </Button>
                               </div>
+
+                              {isCartUpdating && (
+                                <p
+                                  role="status"
+                                  className="text-[10px] text-stone-400 flex items-center gap-1">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  {isEn ? "Updating..." : "Memperbarui..."}
+                                </p>
+                              )}
                             </div>
 
                             <Button
+                              type="button"
                               variant="link"
-                              onClick={() => removeItem(item.id, token)}
+                              disabled={isCartUpdating || loading}
+                              onClick={() => void handleRemoveItem(item.id)}
                               className="text-[11px] text-stone-500 p-0 h-auto hover:text-red-600 uppercase tracking-wider transition-colors">
                               {t("table.remove")}
                             </Button>
@@ -368,9 +647,25 @@ export default function CartPage() {
                     {t("summary.taxNote")}
                   </p>
                   <Button
-                    asChild
-                    className="w-full max-w-sm bg-[#463b34] hover:bg-stone-700 text-white text-xs font-bold tracking-widest uppercase rounded-sm py-6 mt-2">
-                    <Link href="/checkout">{t("summary.checkout")}</Link>
+                    type="button"
+                    disabled={
+                      isCartUpdating ||
+                      loading ||
+                      status === "loading" ||
+                      readyCartKey !== cartKey ||
+                      selectedCartItems.length === 0
+                    }
+                    onClick={handleCheckout}
+                    className="w-full max-w-sm bg-[#463b34] hover:bg-stone-700 text-white text-xs font-bold tracking-widest uppercase rounded-sm py-6 mt-2 disabled:opacity-50">
+                    {isCartUpdating ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+
+                        {isEn ? "Updating cart..." : "Memperbarui keranjang..."}
+                      </>
+                    ) : (
+                      `${t("summary.checkout")} (${selectedCartItems.length})`
+                    )}
                   </Button>
                 </div>
               </div>

@@ -1,16 +1,17 @@
 "use client";
 
+import { isSameCartConfiguration } from "@/app/lib/cart/cartItemIdentity";
+import { saveCheckoutSelection } from "@/app/lib/cart/checkoutSelection";
 import { trackCustomizationEvent } from "@/app/lib/tracking/customizationEvents";
 import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
 import { productToViewItem } from "@/app/lib/tracking/viewItem";
-import { useCartStore } from "@/app/store/useCartStore";
+import { readCheckoutCart, useCartStore } from "@/app/store/useCartStore";
 import { AddToCartPayload } from "@/app/types/itemCart/addToCartPayload.type";
 import { MediaItem, ProductDetail } from "@/app/types/productDetail.type";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import { isMockupImage } from "@/app/utils/mediaFilter";
 import { MessageCircle, Sparkles } from "lucide-react";
 import { useSession } from "next-auth/react";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -222,8 +223,9 @@ export function ProductDetailPage({
     [variantAttributeNames],
   );
 
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const token = session?.user?.accessToken;
+  const orderNowRef = useRef(false);
   const addToCart = useCartStore((state) => state.addToCart);
   const [customization, setCustomization] = useState<any>(null);
   const [isCustomizing, setIsCustomizing] = useState(false);
@@ -231,7 +233,6 @@ export function ProductDetailPage({
   const [selectedMockupPositions, setSelectedMockupPositions] = useState<
     string[]
   >([]);
-
 
   const defaultFreightMode =
     product.availableFreightModes === "AIR" ? "AIR" : "SEA";
@@ -1299,8 +1300,7 @@ export function ProductDetailPage({
     const productMedia: MediaItem[] = (product.media || [])
       .filter((img) => {
         const isMockup =
-          (img.mockupAreas && img.mockupAreas.length > 0) ||
-          !!img.colorMaskUrl;
+          (img.mockupAreas && img.mockupAreas.length > 0) || !!img.colorMaskUrl;
 
         if (isMockup) {
           // Mockup tanpa attributeValueId berlaku untuk semua varian
@@ -1556,7 +1556,9 @@ export function ProductDetailPage({
     });
   };
 
-  const handleAddToCart = async (): Promise<boolean> => {
+  const handleAddToCart = async (
+    checkoutAfterAdd = false,
+  ): Promise<boolean> => {
     const visibleGroups = attributeGroups.filter((group) => {
       if (
         group.parentValueId &&
@@ -1710,18 +1712,75 @@ export function ProductDetailPage({
     // Satu event kegagalan per klik. Order Now memakai handler yang sama.
     if (!success) {
       trackCustomError(failureReason);
+      return false;
     }
 
-    return success;
+    if (checkoutAfterAdd) {
+      try {
+        const scope = token ? `user:${session?.user?.id}` : "guest";
+
+        const freshCart = await readCheckoutCart(token);
+
+        const matchedItems = freshCart.items.filter((item) =>
+          isSameCartConfiguration(item, {
+            productId: payload.id,
+            variantId: payload.variantId ?? null,
+            customization: payload.customization ?? null,
+            selectedAttributes: payload.selectedAttributes ?? null,
+            notes: payload.notes ?? null,
+          }),
+        );
+
+        if (
+          matchedItems.length !== 1 ||
+          matchedItems[0].quantity !== quantity
+        ) {
+          toast.info(
+            locale === "en"
+              ? "Please review your selected product in the cart."
+              : "Silakan periksa kembali produk Anda di keranjang.",
+          );
+
+          router.push(`/${locale}/cart`);
+          return true;
+        }
+
+        saveCheckoutSelection(scope, [matchedItems[0].id]);
+
+        router.push(`/${locale}/checkout`);
+      } catch (error) {
+        console.error("Order Now preparation failed:", error);
+
+        toast.info(
+          locale === "en"
+            ? "Your product has been added. Please continue from your cart."
+            : "Produk telah ditambahkan. Silakan lanjutkan dari keranjang.",
+        );
+
+        router.push(`/${locale}/cart`);
+      }
+    }
+
+    return true;
   };
 
   const handleOrderNow = async () => {
-    const success = await handleAddToCart();
-    if (success) {
-      router.push(`/${locale}/checkout`);
+    if (
+      orderNowRef.current ||
+      sessionStatus === "loading" ||
+      (sessionStatus === "authenticated" && (!session?.user?.id || !token))
+    ) {
+      return;
+    }
+
+    orderNowRef.current = true;
+
+    try {
+      await handleAddToCart(true);
+    } finally {
+      orderNowRef.current = false;
     }
   };
-
   const selectedCustomOptionDimensions = useMemo(() => {
     if (!product.attributeValues) return null;
 
@@ -2574,7 +2633,7 @@ export function ProductDetailPage({
 
               <div className="flex gap-3 mt-2">
                 <button
-                  onClick={handleAddToCart}
+                  onClick={() => void handleAddToCart()}
                   disabled={isOutOfStock}
                   className={`flex items-center justify-center gap-2 border border-stone-800 text-stone-800 text-sm font-medium px-5 py-2.5 rounded-sm transition-colors w-1/3 ${
                     isOutOfStock
@@ -2672,7 +2731,6 @@ export function ProductDetailPage({
           />
         </div>
       </div>
-
     </div>
   );
 }

@@ -48,10 +48,28 @@
     "whatsappMessage": "Hello, I am interested in discussing a custom project with Goenakan Indonesia."
   },
 
-  "Footer": {
-    "aboutUsTitle": "About us",
-    "aboutUsDesc": "Goenakan Indonesia puts sustainability at the core of everything we make, built for brands that understand true quality means doing right by the world, not just delivering a product."
-  },
+"Footer": {
+  "aboutUsTitle": "About us",
+  "aboutUsDesc": "Goenakan Indonesia puts sustainability at the core of everything we make, built for brands that understand true quality means doing right by the world, not just delivering a product.",
+  "company": "Company",
+  "aboutUs": "About Us",
+  "contact": "Contact",
+  "article": "Article",
+  "successStories": "Success Stories",
+  "explore": "Explore",
+  "allProducts": "All Products",
+  "followUs": "Follow Us",
+  "help": "Help",
+  "faq": "FAQ",
+  "ourPolicy": "Our Policy",
+  "bestPriceGuarantee": "Best Price Guarantee",
+  "paymentMethod": "Payment Method",
+  "marketplace": "Marketplace",
+  "privacyPolicy": "Privacy Policy",
+  "cookiePolicy": "Cookie Policy",
+  "termsOfService": "Terms of Service",
+  "copyright": "Copyright © Goenakan Indonesia 2026"
+},
 
   
   "Navbar": {
