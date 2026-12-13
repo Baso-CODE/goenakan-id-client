@@ -6,7 +6,6 @@ import Image from "next/image";
 export default async function Footer() {
   const locale = await getLocale();
   const t = await getTranslations("Footer");
-  const isEn = locale === "en";
 
   // Mengambil data kategori langsung di sisi server
   const categories = await getPublicCategories(locale);
@@ -41,42 +40,52 @@ export default async function Footer() {
           <div className="lg:col-span-3 flex flex-col gap-10">
             {/* Group: Company */}
             <div>
-              <h3 className="font-bold text-white mb-4">Company</h3>
+              <h3 className="font-bold text-white mb-4">{t("company")}</h3>
+
               <ul className="space-y-2 text-sm text-gray-400">
                 <li>
                   <Link
                     href="/about"
                     className="hover:text-white transition-colors">
-                    About Us
+                    {t("aboutUs")}
                   </Link>
                 </li>
+
                 <li>
                   <Link
                     href="/contact"
                     className="hover:text-white transition-colors">
-                    Contact
+                    {t("contact")}
                   </Link>
                 </li>
+
                 <li>
                   <Link
-                    href="/blog"
+                    href="/article"
                     className="hover:text-white transition-colors">
-                    Blog
+                    {t("article")}
+                  </Link>
+                </li>
+
+                <li>
+                  <Link
+                    href="/success-story"
+                    className="hover:text-white transition-colors">
+                    {t("successStories")}
                   </Link>
                 </li>
               </ul>
             </div>
 
             {/* Group: Explore */}
-            {/* Group: Explore */}
             <div>
-              <h3 className="font-bold text-white mb-4">Explore</h3>
+              <h3 className="font-bold text-white mb-4">{t("explore")}</h3>
               <ul className="space-y-2 text-sm text-gray-400">
                 <li>
                   <Link
                     href="/products"
                     className="hover:text-white transition-colors">
-                    All Products
+                    {t("allProducts")}
                   </Link>
                 </li>
                 {categories.map((cat) => (
@@ -96,7 +105,7 @@ export default async function Footer() {
           <div className="lg:col-span-2 flex flex-col gap-10">
             {/* Group: Follow Us */}
             <div>
-              <h3 className="font-bold text-white mb-4">Follow Us</h3>
+              <h3 className="font-bold text-white mb-4">{t("followUs")}</h3>
               <ul className="space-y-2 text-sm text-gray-400">
                 <li>
                   <a href="#" className="hover:text-white transition-colors">
@@ -133,27 +142,27 @@ export default async function Footer() {
 
             {/* Group: Help */}
             <div>
-              <h3 className="font-bold text-white mb-4">Help</h3>
+              <h3 className="font-bold text-white mb-4">{t("help")}</h3>
               <ul className="space-y-2 text-sm text-gray-400">
                 <li>
                   <Link
                     href="/faqs"
                     className="hover:text-white transition-colors">
-                    FAQ
+                    {t("faq")}
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/policies"
                     className="hover:text-white transition-colors">
-                    Our Policy
+                    {t("ourPolicy")}
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/best-price-guarantee"
                     className="hover:text-white transition-colors">
-                    Best Price Guarantee
+                    {t("bestPriceGuarantee")}
                   </Link>
                 </li>
               </ul>
@@ -165,7 +174,7 @@ export default async function Footer() {
             {/* Group: Payment Method */}
             <div>
               <h3 className="font-bold text-white mb-4">
-                {isEn ? "Payment Method" : "Metode Pembayaran"}
+                {t("paymentMethod")}
               </h3>
 
               {/* Container daftar metode pembayaran yang lebih lengkap */}
@@ -290,7 +299,7 @@ export default async function Footer() {
 
             {/* Group: Marketplace */}
             <div>
-              <h3 className="font-bold text-white mb-4">Marketplace</h3>
+              <h3 className="font-bold text-white mb-4">{t("marketplace")}</h3>
               <div className="flex gap-4">
                 <a
                   href="https://shopee.co.id/goenakan.id"
@@ -335,14 +344,14 @@ export default async function Footer() {
 
         {/* --- COPYRIGHT SECTION --- */}
         <div className="border-t border-gray-800 pt-8 mt-8 flex flex-col md:flex-row justify-between items-center text-xs text-gray-500">
-          <p>Copyright © Goenakan Indonesia 2026</p>
+          <p>{t("copyright")}</p>
           <div className="mt-2 md:mt-0 flex gap-4">
             {/* Link tambahan footer jika perlu */}
             <Link href="/privacy" className="hover:text-white">
-              Privacy Policy
+              {t("privacyPolicy")}
             </Link>
             <Link href="/terms" className="hover:text-white">
-              Terms of Service
+              {t("termsOfService")}
             </Link>
           </div>
         </div>

@@ -30,7 +30,7 @@ import { countries } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -87,6 +87,7 @@ function RegionCombobox({
   disabled,
   loading,
   onChange,
+  portalContainer,
 }: {
   label: string;
   value: string;
@@ -95,6 +96,7 @@ function RegionCombobox({
   disabled: boolean;
   loading?: boolean;
   onChange: (val: string) => void;
+  portalContainer?: HTMLElement | null;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -102,7 +104,7 @@ function RegionCombobox({
     <div className="flex flex-col gap-1">
       <Label className="text-xs text-stone-500">{label}</Label>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+        <PopoverTrigger asChild type="button">
           <Button
             variant="outline"
             role="combobox"
@@ -119,14 +121,16 @@ function RegionCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-[--radix-popover-trigger-width] p-0"
-          align="start">
+          portalContainer={portalContainer}
+          className="z-[70] w-[var(--radix-popover-trigger-width)] p-0"
+          align="start"
+          collisionPadding={12}>
           <Command>
             <CommandInput
               placeholder={`Cari ${label.toLowerCase()}...`}
               className="text-sm"
             />
-            <CommandList>
+            <CommandList className="max-h-[240px] overflow-y-auto overscroll-contain touch-pan-y">
               {loading ? (
                 <div className="py-6 text-center text-sm text-muted-foreground">
                   Loading data...
@@ -165,19 +169,34 @@ function RegionCombobox({
 // ==========================================
 // MAIN COMPONENT: ADDRESS MANAGER
 // ==========================================
-export function AddressManager() {
+interface AddressManagerProps {
+  addOnly?: boolean;
+  onCreated?: (address: Address) => void;
+  onClose?: () => void;
+}
+
+export function AddressManager({
+  addOnly = false,
+  onCreated,
+  onClose,
+}: AddressManagerProps = {}) {
   const t = useTranslations("Address");
+  const locale = useLocale();
   const { data: session, status } = useSession();
   const token = (session as ExtendedSession)?.user?.accessToken;
 
   const [addresses, setAddresses] = useState<Address[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!addOnly);
 
-  const [dialogMode, setDialogMode] = useState<DialogMode>(null);
+  const [dialogMode, setDialogMode] = useState<DialogMode>(
+    addOnly ? "add" : null,
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
-
+  const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(
+    null,
+  );
   // States untuk Fetching Wilayah
   const [loadingRegion, setLoadingRegion] = useState(false);
   const [openCountry, setOpenCountry] = useState(false);
@@ -208,8 +227,10 @@ export function AddressManager() {
   };
 
   useEffect(() => {
-    fetchAddresses();
-  }, [token]);
+    if (!addOnly) {
+      void fetchAddresses();
+    }
+  }, [token, addOnly]);
 
   // === LOGIKA API WILAYAH (MENGGUNAKAN FETCH + API URL MURNI) ===
 
@@ -362,6 +383,17 @@ export function AddressManager() {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
+  const closeDialog = () => {
+    if (isSaving) return;
+
+    setOpenCountry(false);
+    setDialogMode(null);
+
+    if (addOnly) {
+      onClose?.();
+    }
+  };
+
   const openAdd = () => {
     setForm(EMPTY_FORM);
     setEditingId(null);
@@ -386,14 +418,56 @@ export function AddressManager() {
   };
 
   const handleSave = async () => {
-    if (!token) return;
+    if (!token || isSaving || !dialogMode) return;
+
+    const payload = {
+      ...form,
+      label: form.label.trim(),
+      recipient: form.recipient.trim(),
+      phone: form.phone.trim(),
+      fullAddress: form.fullAddress.trim(),
+    };
+
+    if (
+      !payload.label ||
+      !payload.recipient ||
+      !payload.phone ||
+      !payload.fullAddress
+    ) {
+      toast.error(
+        locale === "en"
+          ? "Please complete all required address fields."
+          : "Mohon lengkapi seluruh data alamat yang wajib diisi.",
+      );
+      return;
+    }
+
+    if (
+      payload.country === "Indonesia" &&
+      (!payload.province ||
+        !payload.city ||
+        !payload.district ||
+        !payload.subDistrict ||
+        !payload.postalCode.trim())
+    ) {
+      toast.error(
+        locale === "en"
+          ? "Please complete your region and postal code."
+          : "Mohon lengkapi wilayah dan kode pos.",
+      );
+      return;
+    }
+
     setIsSaving(true);
+
     try {
-      const url =
-        dialogMode === "add"
-          ? `${apiUrl}/addresses`
-          : `${apiUrl}/addresses/${editingId}`;
-      const method = dialogMode === "add" ? "POST" : "PUT";
+      const isCreating = dialogMode === "add";
+
+      const url = isCreating
+        ? `${apiUrl}/addresses`
+        : `${apiUrl}/addresses/${editingId}`;
+
+      const method = isCreating ? "POST" : "PUT";
 
       const res = await fetch(url, {
         method,
@@ -401,19 +475,47 @@ export function AddressManager() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
 
       const json = await res.json();
-      if (json.success) {
-        toast.success(json.message);
-        fetchAddresses();
-        setDialogMode(null);
-      } else {
-        toast.error(json.message || "Gagal menyimpan alamat");
+
+      if (!res.ok || !json.success) {
+        toast.error(
+          locale === "en"
+            ? "Failed to save address. Please try again."
+            : json.message || "Gagal menyimpan alamat.",
+        );
+        return;
       }
+
+      toast.success(
+        locale === "en"
+          ? "Address saved successfully."
+          : "Alamat berhasil disimpan.",
+      );
+
+      setOpenCountry(false);
+      setDialogMode(null);
+
+      if (addOnly) {
+        if (isCreating && json.data?.id) {
+          onCreated?.(json.data as Address);
+        } else {
+          onClose?.();
+        }
+        return;
+      }
+
+      await fetchAddresses();
     } catch (error) {
-      toast.error("Terjadi kesalahan sistem.");
+      console.error("Failed to save address:", error);
+
+      toast.error(
+        locale === "en"
+          ? "An error occurred while saving the address."
+          : "Terjadi kesalahan saat menyimpan alamat.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -460,86 +562,92 @@ export function AddressManager() {
 
   return (
     <>
-      <div className="flex flex-col gap-4">
-        <h2 className="text-xs font-bold tracking-widest text-stone-700 uppercase">
-          {t("savedAddresses")}
-        </h2>
+      {!addOnly && (
+        <div className="flex flex-col gap-4">
+          <h2 className="text-xs font-bold tracking-widest text-stone-700 uppercase">
+            {t("savedAddresses")}
+          </h2>
 
-        {/* Address Cards */}
-        <div className="flex flex-col gap-3">
-          {addresses.map((address) => (
-            <div
-              key={address.id}
-              className="border border-stone-200 rounded-sm bg-stone-50 px-5 py-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    {address.isDefault && (
-                      <Badge className="bg-[#b5956a] text-white text-[10px] px-2 py-0.5 rounded-sm font-semibold tracking-wide">
-                        {t("defaultBadge")}
-                      </Badge>
+          {/* Address Cards */}
+          <div className="flex flex-col gap-3">
+            {addresses.map((address) => (
+              <div
+                key={address.id}
+                className="border border-stone-200 rounded-sm bg-stone-50 px-5 py-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      {address.isDefault && (
+                        <Badge className="bg-[#b5956a] text-white text-[10px] px-2 py-0.5 rounded-sm font-semibold tracking-wide">
+                          {t("defaultBadge")}
+                        </Badge>
+                      )}
+                      <span className="text-xs font-semibold text-stone-600 uppercase tracking-wide">
+                        {address.label}
+                      </span>
+                    </div>
+                    <div className="text-sm text-stone-600 leading-relaxed">
+                      <p className="font-semibold text-stone-800">
+                        {address.recipient} — {address.phone}
+                      </p>
+                      <p>{address.fullAddress}</p>
+                      <p>
+                        {address.subDistrict ? `${address.subDistrict}, ` : ""}
+                        {address.district ? `${address.district}, ` : ""}
+                        {address.city}
+                      </p>
+                      <p>
+                        {address.province}
+                        {address.postalCode ? `, ${address.postalCode}` : ""}
+                      </p>
+                      <p>{address.country}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <Button
+                      variant="ghost"
+                      onClick={() => openEdit(address)}
+                      className="text-xs text-stone-500 hover:text-stone-800 h-auto p-0 font-semibold tracking-wide uppercase cursor-pointer">
+                      {t("actions.edit")}
+                    </Button>
+                    {!address.isDefault && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleSetDefault(address.id)}
+                          className="text-[11px] text-stone-400 hover:text-stone-600 h-auto p-0 cursor-pointer">
+                          {t("actions.setDefault")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleDelete(address.id)}
+                          className="text-[11px] text-red-400 hover:text-red-600 h-auto p-0 cursor-pointer">
+                          {t("actions.remove")}
+                        </Button>
+                      </>
                     )}
-                    <span className="text-xs font-semibold text-stone-600 uppercase tracking-wide">
-                      {address.label}
-                    </span>
                   </div>
-                  <div className="text-sm text-stone-600 leading-relaxed">
-                    <p className="font-semibold text-stone-800">
-                      {address.recipient} — {address.phone}
-                    </p>
-                    <p>{address.fullAddress}</p>
-                    <p>
-                      {address.subDistrict ? `${address.subDistrict}, ` : ""}
-                      {address.district ? `${address.district}, ` : ""}
-                      {address.city}
-                    </p>
-                    <p>
-                      {address.province}
-                      {address.postalCode ? `, ${address.postalCode}` : ""}
-                    </p>
-                    <p>{address.country}</p>
-                  </div>
-                </div>
-                <div className="flex flex-col items-end gap-2 shrink-0">
-                  <Button
-                    variant="ghost"
-                    onClick={() => openEdit(address)}
-                    className="text-xs text-stone-500 hover:text-stone-800 h-auto p-0 font-semibold tracking-wide uppercase cursor-pointer">
-                    {t("actions.edit")}
-                  </Button>
-                  {!address.isDefault && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        onClick={() => handleSetDefault(address.id)}
-                        className="text-[11px] text-stone-400 hover:text-stone-600 h-auto p-0 cursor-pointer">
-                        {t("actions.setDefault")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => handleDelete(address.id)}
-                        className="text-[11px] text-red-400 hover:text-red-600 h-auto p-0 cursor-pointer">
-                        {t("actions.remove")}
-                      </Button>
-                    </>
-                  )}
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
 
-          <button
-            onClick={openAdd}
-            className="border border-stone-200 rounded-sm bg-white px-5 py-5 text-center text-xs font-semibold text-stone-400 hover:text-stone-600 hover:bg-stone-50 transition-colors tracking-widest uppercase cursor-pointer">
-            + {t("actions.addNew")}
-          </button>
+            <button
+              onClick={openAdd}
+              className="border border-stone-200 rounded-sm bg-white px-5 py-5 text-center text-xs font-semibold text-stone-400 hover:text-stone-600 hover:bg-stone-50 transition-colors tracking-widest uppercase cursor-pointer">
+              + {t("actions.addNew")}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <Dialog
         open={dialogMode !== null}
-        onOpenChange={() => setDialogMode(null)}>
-        <DialogContent className="sm:max-w-2xl rounded-sm max-h-[90vh] overflow-y-auto">
+        onOpenChange={(open) => {
+          if (!open) closeDialog();
+        }}>
+        <DialogContent
+          ref={setDialogContainer}
+          className="sm:max-w-2xl rounded-sm max-h-[90dvh] flex flex-col overflow-visible">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold text-stone-800">
               {dialogMode === "add"
@@ -547,8 +655,7 @@ export function AddressManager() {
                 : t("dialog.editTitle")}
             </DialogTitle>
           </DialogHeader>
-
-          <div className="flex flex-col gap-4 py-2">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain py-2 pr-1">
             {/* Row 1: Label */}
             <div className="flex flex-col gap-1">
               <Label className="text-xs text-stone-500">
@@ -562,7 +669,6 @@ export function AddressManager() {
                 className={inputClass}
               />
             </div>
-
             {/* Row 2: Recipient & Phone */}
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1">
@@ -590,7 +696,6 @@ export function AddressManager() {
                 />
               </div>
             </div>
-
             {/* Row 3: Full Address */}
             <div className="flex flex-col gap-1">
               <Label className="text-xs text-stone-500">
@@ -605,14 +710,13 @@ export function AddressManager() {
                 className={`p-3 border resize-none ${inputClass}`}
               />
             </div>
-
             {/* Row 4: LOGIKA WILAYAH API */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-stone-100">
               {/* COUNTRY */}
               <div className="flex flex-col gap-1">
                 <Label className="text-xs text-stone-500">Negara</Label>
                 <Popover open={openCountry} onOpenChange={setOpenCountry}>
-                  <PopoverTrigger asChild>
+                  <PopoverTrigger asChild type="button">
                     <Button
                       variant="outline"
                       role="combobox"
@@ -637,14 +741,16 @@ export function AddressManager() {
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
-                    className="w-[--radix-popover-trigger-width] p-0"
-                    align="start">
+                    portalContainer={dialogContainer}
+                    className="z-[70] w-[var(--radix-popover-trigger-width)] p-0"
+                    align="start"
+                    collisionPadding={12}>
                     <Command>
                       <CommandInput
                         placeholder="Cari negara..."
                         className="text-sm"
                       />
-                      <CommandList>
+                      <CommandList className="max-h-[240px] overflow-y-auto overscroll-contain touch-pan-y">
                         <CommandEmpty>Negara tidak ditemukan.</CommandEmpty>
                         <CommandGroup>
                           {countries.map((c) => (
@@ -686,6 +792,7 @@ export function AddressManager() {
               {/* PROVINCE / STATE */}
               {isIndonesia || globalStates.length > 0 ? (
                 <RegionCombobox
+                  portalContainer={dialogContainer}
                   label={t("dialog.province")}
                   placeholder="Pilih Provinsi"
                   list={isIndonesia ? provinces : globalStates}
@@ -829,11 +936,12 @@ export function AddressManager() {
               </div>
             </div>
           </div>
-
-          <div className="flex gap-3 pt-2 mt-2">
+          <div className="flex shrink-0 gap-3 pt-2 mt-2">
             <Button
+              type="button"
               variant="outline"
-              onClick={() => setDialogMode(null)}
+              disabled={isSaving}
+              onClick={closeDialog}
               className="flex-1 rounded-sm border-stone-300 text-stone-600 text-sm h-10">
               {t("dialog.buttons.cancel")}
             </Button>

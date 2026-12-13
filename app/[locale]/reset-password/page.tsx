@@ -2,7 +2,7 @@
 
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useRouter } from "@/i18n/routing";
 import { Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -73,23 +73,26 @@ function ResetPasswordForm() {
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <Input
-          type="password"
+        <PasswordInput
+          name="newPassword"
           placeholder="Kata sandi baru"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           required
           disabled={isLoading}
           className={inputClass}
+          autoComplete="new-password"
         />
-        <Input
-          type="password"
+
+        <PasswordInput
+          name="confirmPassword"
           placeholder="Konfirmasi kata sandi baru"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           required
           disabled={isLoading}
           className={inputClass}
+          autoComplete="new-password"
         />
 
         <Button

@@ -2,6 +2,7 @@
 
 import PayNowButton from "@/app/components/checkout/payNowButton";
 import { apiUrl } from "@/app/utils/ApiUrl";
+import { formatAttributeLabel } from "@/app/utils/formatAttributeLabel";
 import { Link } from "@/i18n/routing";
 import {
   ArrowLeft,
@@ -15,9 +16,9 @@ import {
   User,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { useLocale } from "next-intl";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -249,16 +250,16 @@ export default function OrderDetailPage() {
                       />
                     </div>
 
-                    <div className="flex-1 flex flex-col justify-center">
-                      <h3 className="text-sm font-bold text-stone-800 uppercase tracking-tight">
+                    <div className="flex-1 min-w-0 flex flex-col justify-center">
+                      <h3 className="text-sm font-bold text-stone-800 uppercase tracking-tight break-words">
                         {item.productName}
                       </h3>
-
                       {item.variant && (
                         <div className="mt-1 space-y-1">
                           {item.variant.variantName && (
-                            <p className="text-[10px] font-bold text-[#463b34] uppercase tracking-tighter">
-                              Varian: {item.variant.variantName}
+                            <p className="text-[10px] font-bold text-[#463b34] uppercase tracking-tighter break-words">
+                              {locale === "en" ? "Variant" : "Varian"}:{" "}
+                              {formatAttributeLabel(item.variant.variantName)}
                             </p>
                           )}
                           <div className="flex flex-wrap gap-x-2">
@@ -268,18 +269,16 @@ export default function OrderDetailPage() {
                                 className="text-[10px] text-stone-500">
                                 <span className="font-medium">
                                   {av.attributeValue.attribute.name}:
-                                </span>{" "}
-                                {av.attributeValue.value}
+                                </span>
+                                {formatAttributeLabel(av.attributeValue.value)}
                               </span>
                             ))}
                           </div>
                         </div>
                       )}
-
                       <p className="text-[10px] text-stone-400 mt-1">
                         SKU: {item.variant?.sku || item.product?.sku || "-"}
                       </p>
-
                       {(() => {
                         const customData =
                           typeof item.customization === "string"
@@ -305,7 +304,6 @@ export default function OrderDetailPage() {
                           </p>
                         );
                       })()}
-
                       <p className="text-xs text-stone-500 mt-2">
                         {item.quantity} x {formatRupiah(Number(item.price))}
                       </p>

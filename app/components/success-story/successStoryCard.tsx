@@ -1,7 +1,7 @@
+import { Link } from "@/i18n/routing";
 import { ImageOff } from "lucide-react";
+import { useLocale } from "next-intl";
 import Image from "next/image";
-import Link from "next/link";
-
 export interface SuccessStoryData {
   id: string;
   slug: string;
@@ -16,15 +16,21 @@ interface SuccessStoryCardProps {
 }
 
 export function SuccessStoryCard({ story }: SuccessStoryCardProps) {
-  const formattedDate = new Date(story.createdAt).toLocaleDateString("id-ID", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  const locale = useLocale();
+  const isEn = locale === "en";
+
+  const formattedDate = new Date(story.createdAt).toLocaleDateString(
+    isEn ? "en-US" : "id-ID",
+    {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    },
+  );
 
   return (
     <Link
-      href={`/success-story/${story.slug}`} // Link menuju halaman detail
+      href={`/success-story/${story.slug}`}
       className="group flex flex-col h-full bg-white rounded-xl overflow-hidden border border-stone-100 shadow-sm hover:shadow-md transition-shadow duration-300">
       {/* Container Gambar */}
       <div className="relative w-full aspect-4/3 overflow-hidden bg-stone-100 flex items-center justify-center">
@@ -42,7 +48,7 @@ export function SuccessStoryCard({ story }: SuccessStoryCardProps) {
           <div className="flex flex-col items-center justify-center text-stone-400 p-4">
             <ImageOff className="w-10 h-10 mb-2 stroke-[1.5]" />
             <span className="text-xs uppercase tracking-wider font-medium">
-              No Image
+              {isEn ? "No Image" : "Tidak Ada Gambar"}{" "}
             </span>
           </div>
         )}
@@ -64,7 +70,7 @@ export function SuccessStoryCard({ story }: SuccessStoryCardProps) {
 
         {/* Teks "Read More" di bagian bawah */}
         <div className="mt-auto flex items-center text-xs font-bold text-[#b5956a] uppercase tracking-wide">
-          Read Story
+          {isEn ? "Read Story" : "Baca Cerita"}
           <span className="ml-1 transition-transform duration-300 group-hover:translate-x-1">
             →
           </span>

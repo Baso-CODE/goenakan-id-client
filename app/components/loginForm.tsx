@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Link, useRouter } from "@/i18n/routing";
 import { signIn } from "next-auth/react";
 import { useTranslations } from "next-intl";
@@ -201,9 +202,8 @@ function LoginFormInner() {
 
         {/* Password Field */}
         <div className="flex flex-col gap-1">
-          <Input
+          <PasswordInput
             name="password"
-            type="password"
             placeholder={t("passwordPlaceholder")}
             value={formData.password}
             onChange={handleChange}

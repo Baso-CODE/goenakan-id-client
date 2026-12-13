@@ -3,7 +3,7 @@
 import { PolicyCategory } from "@/app/types/policy.type";
 import { ChevronDown } from "lucide-react";
 import { useLocale } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface PolicyPageProps {
   categories: PolicyCategory[];
@@ -11,10 +11,24 @@ export interface PolicyPageProps {
 }
 
 export function PolicyPage({
-  categories = [],
-  title = "Policies",
+  categories: rawCategories,
+  title,
 }: PolicyPageProps) {
   const locale = useLocale();
+
+  const pageTitle =
+    title || (locale === "id" ? "Kebijakan Kami" : "Our Policies");
+
+  const categories = useMemo(
+    () =>
+      (rawCategories ?? []).map((category) => ({
+        ...category,
+        policies: [...category.policies].sort(
+          (a, b) => a.displayOrder - b.displayOrder || a.id - b.id,
+        ),
+      })),
+    [rawCategories],
+  );
   const [activeId, setActiveId] = useState<number>(0);
   const [expandedCategories, setExpandedCategories] = useState<Set<number>>(
     new Set(categories.length > 0 ? [categories[0]?.id] : []),
@@ -41,15 +55,30 @@ export function PolicyPage({
   }, [categories]);
 
   const scrollToPolicy = (policyId: number, categoryId: number) => {
-    // id adalah number
     const el = policyRefs.current[policyId];
+
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const navbar = document.querySelector("header");
+      const navbarHeight = navbar?.getBoundingClientRect().height ?? 100;
+
+      const offset = navbarHeight + 24;
+
+      const targetPosition =
+        el.getBoundingClientRect().top + window.scrollY - offset;
+
+      window.scrollTo({
+        top: Math.max(0, targetPosition),
+        behavior: "smooth",
+      });
+
       setActiveId(policyId);
     }
-    if (!expandedCategories.has(categoryId)) {
-      setExpandedCategories(new Set([...expandedCategories, categoryId]));
-    }
+
+    setExpandedCategories((previous) => {
+      const next = new Set(previous);
+      next.add(categoryId);
+      return next;
+    });
   };
   const toggleCategory = (categoryId: number) => {
     // id adalah number
@@ -72,12 +101,14 @@ export function PolicyPage({
   return (
     <div className="min-h-screen bg-stone-50 pt-12 pb-16">
       <div className="container mx-auto">
-        <h1 className="text-3xl font-semibold text-stone-800 mb-3">{title}</h1>
+        <h1 className="text-3xl font-semibold text-stone-800 mb-3">
+          {pageTitle}
+        </h1>
         <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-10 items-start">
           {/* ── Left: Quick Nav Sidebar ── */}
           <aside className="hidden lg:block sticky top-28 self-start max-h-[calc(100vh-120px)] overflow-y-auto">
             <p className="text-[12px] font-bold text-stone-700 uppercase tracking-widest mb-4">
-              Quick Nav.
+              {locale === "id" ? "Navigasi Cepat" : "Quick Navigation"}
             </p>
             <div className="flex flex-col gap-1">
               {categories.map((category) => (
@@ -122,11 +153,13 @@ export function PolicyPage({
           {/* ── Right: Content ── */}
           <div className="flex flex-col gap-8">
             {categories.map((category) => (
-              <section key={category.id} className="flex flex-col gap-6">
+              <section
+                key={category.id}
+                id={`policy-category-${category.id}`}
+                className="scroll-mt-32 lg:scroll-mt-36 flex flex-col gap-6">
                 <h2 className="text-2xl font-bold text-stone-800">
                   {locale === "id" ? category.nameId : category.nameEn}
                 </h2>
-
                 {category.descriptionId && (
                   <p className="text-stone-600 italic">
                     {locale === "id"
@@ -134,7 +167,6 @@ export function PolicyPage({
                       : category.descriptionEn}
                   </p>
                 )}
-
                 <div className="flex flex-col gap-4">
                   {category.policies.map((policy, index) => (
                     <div
@@ -142,8 +174,8 @@ export function PolicyPage({
                       ref={(el) => {
                         policyRefs.current[policy.id] = el;
                       }}
-                      id={policy.id.toString()}
-                      className="transition-all duration-200">
+                      id={`policy-${policy.id}`}
+                      className="scroll-mt-32 lg:scroll-mt-36 transition-all duration-200">
                       {/* Box Content - Warna tetap #463b34 tapi border hover lebih soft */}
                       <div className="bg-[#463b34] rounded-md border-2 border-transparent px-6 py-5 transition-all duration-200 hover:border-stone-400">
                         <h3 className="text-white font-semibold mb-3 flex items-center gap-3">
