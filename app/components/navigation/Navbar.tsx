@@ -16,9 +16,11 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
+  ArrowRight,
   ChevronRight,
   Globe,
   Menu,
+  Package,
   Search,
   ShoppingBag,
   User,
@@ -52,17 +54,36 @@ export default function Navbar() {
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const currentPath = pathname.replace(/\/+$/, "") || "/";
+
+  const isActiveLink = (href: string) =>
+    href === "/"
+      ? currentPath === "/"
+      : currentPath === href || currentPath.startsWith(`${href}/`);
+
+  const getAriaCurrent = (href: string) =>
+    currentPath === href ? "page" : isActiveLink(href) ? "location" : undefined;
 
   React.useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [pathname, locale]);
 
   React.useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1280px)");
+    const handleBreakpoint = () => {
+      if (desktop.matches) setIsMobileMenuOpen(false);
+    };
+    desktop.addEventListener("change", handleBreakpoint);
+    return () => desktop.removeEventListener("change", handleBreakpoint);
+  }, []);
+
+  React.useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 0);
     };
 
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -117,21 +138,45 @@ export default function Navbar() {
       )}>
       <div className="container">
         {/* MENGGUNAKAN FLEX JUSTIFY-BETWEEN DENGAN STRUKTUR 3 BAGIAN YANG SEIMBANG */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-4">
           {/* --- 1. DESKTOP NAV (KIRI) --- */}
-          <nav className="hidden md:flex flex-1 items-center gap-4 lg:gap-6">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                href={link.href}
-                className="text-sm font-medium text-gray-800 hover:text-black transition-colors tracking-wide whitespace-nowrap">
-                {link.name}
-              </Link>
-            ))}
+          <nav className="hidden min-w-0 items-center gap-3 xl:flex 2xl:gap-5">
+            {navLinks.map((link) => {
+              const isProduct = link.href === "/products";
+              const isActive = isActiveLink(link.href);
+
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={getAriaCurrent(link.href)}
+                  className={cn(
+                    "group shrink-0 whitespace-nowrap text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b5956a] focus-visible:ring-offset-2",
+                    isProduct
+                      ? "inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#463b34] px-4 font-semibold text-white hover:bg-[#2f2722]"
+                      : "relative rounded-sm font-medium tracking-wide text-gray-800 hover:text-[#463b34] after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-[#b5956a] after:origin-left after:transition-transform after:duration-200 motion-reduce:after:transition-none",
+                    !isProduct &&
+                      (isActive
+                        ? "text-[#463b34] after:scale-x-100"
+                        : "after:scale-x-0 hover:after:scale-x-100"),
+                    isProduct &&
+                      isActive &&
+                      "ring-2 ring-[#b5956a] ring-offset-2",
+                  )}>
+                  <span>{link.name}</span>
+                  {isProduct && (
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
+                    />
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* --- 2. LOGO (MOBILE) --- */}
-          <div className="md:hidden flex">
+          <div className="flex shrink-0 xl:hidden">
             <Link href="/" className="hover:opacity-80 transition-opacity">
               <Image
                 alt="Goenakan Logo"
@@ -143,7 +188,7 @@ export default function Navbar() {
           </div>
 
           {/* --- 3. LOGO (DESKTOP / TENGAH) --- */}
-          <div className="hidden md:flex justify-center shrink-0">
+          <div className="hidden shrink-0 justify-center xl:flex">
             <Link href="/" className="hover:opacity-80 transition-opacity">
               <Image
                 alt="Goenakan Logo"
@@ -155,7 +200,22 @@ export default function Navbar() {
           </div>
 
           {/* --- 4. UTILITIES (KANAN) --- */}
-          <div className="flex flex-1 items-center justify-end gap-1 md:gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2">
+            {/* PRIMARY PRODUCT CTA — MOBILE & TABLET */}
+            <Link
+              href="/products"
+              aria-current={getAriaCurrent("/products")}
+              className={cn(
+                "group inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-[#463b34] px-2.5 text-xs font-semibold text-white transition-colors duration-200 hover:bg-[#2f2722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b5956a] focus-visible:ring-offset-2 sm:gap-2 sm:px-4 sm:text-sm xl:hidden",
+                isActiveLink("/products") &&
+                  "ring-2 ring-[#b5956a] ring-offset-2",
+              )}>
+              <span>{t("products")}</span>
+              <ArrowRight
+                aria-hidden="true"
+                className="h-3 w-3 shrink-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5 sm:h-3.5 sm:w-3.5"
+              />
+            </Link>
             {/* TOMBOL BAHASA DESKTOP */}
             <div className="hidden sm:flex items-center gap-2 mr-2 md:mr-4 text-sm font-medium">
               <button
@@ -181,11 +241,8 @@ export default function Navbar() {
               </button>
             </div>
 
-            <Link href={"/profile"}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full hidden sm:flex">
+            <Link href={"/profile"} className="hidden shrink-0 sm:flex">
+              <Button variant="ghost" size="icon" className="rounded-full">
                 <User className="h-5 w-5 text-gray-800" />
               </Button>
             </Link>
@@ -193,11 +250,19 @@ export default function Navbar() {
             {/* KOTAK PENCARIAN SHADCN (POPOVER) */}
             <Popover open={isSearchOpen} onOpenChange={setIsSearchOpen}>
               <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="rounded-full">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={
+                    locale === "id" ? "Cari produk" : "Search products"
+                  }
+                  className="h-9 w-9 shrink-0 rounded-full sm:h-10 sm:w-10">
                   <Search className="h-5 w-5 text-gray-800" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 mt-2 p-3">
+              <PopoverContent
+                align="end"
+                className="mt-2 w-72 max-w-[calc(100vw-2rem)] p-3">
                 <form
                   onSubmit={handleSearchSubmit}
                   className="flex items-center gap-2">
@@ -224,7 +289,8 @@ export default function Navbar() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="rounded-full relative group">
+                  aria-label={locale === "id" ? "Keranjang" : "Cart"}
+                  className="group relative h-9 w-9 shrink-0 rounded-full sm:h-10 sm:w-10">
                   <ShoppingBag className="h-5 w-5 text-gray-800" />
 
                   {totalItems > 0 && (
@@ -237,10 +303,14 @@ export default function Navbar() {
             </div>
 
             {/* --- BURGER MENU (MOBILE) --- */}
-            <div className="md:hidden ml-1">
+            <div className="shrink-0 xl:hidden">
               <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="rounded-full">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={locale === "id" ? "Buka menu" : "Open menu"}
+                    className="h-9 w-9 shrink-0 rounded-full sm:h-10 sm:w-10">
                     <Menu className="h-6 w-6 text-gray-900" />
                   </Button>
                 </SheetTrigger>
@@ -259,19 +329,57 @@ export default function Navbar() {
                     </SheetTitle>
                   </SheetHeader>
 
-                  <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
-                    {navLinks.map((link) => (
-                      <Link
-                        key={link.href}
-                        href={link.href}
-                        onClick={closeMobileMenu}
-                        className="group flex items-center justify-between text-xl text-gray-800 hover:text-[#C4A48E] transition-colors pb-2 border-b border-transparent hover:border-gray-50">
-                        {link.name}
+                  <nav className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
+                    {navLinks.map((link) => {
+                      const isProduct = link.href === "/products";
+                      const isActive = isActiveLink(link.href);
 
-                        <ChevronRight className="w-4 h-4 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-[#C4A48E]" />
-                      </Link>
-                    ))}
-                  </div>
+                      return (
+                        <Link
+                          key={link.href}
+                          href={link.href}
+                          onClick={closeMobileMenu}
+                          aria-current={getAriaCurrent(link.href)}
+                          className={cn(
+                            "group flex shrink-0 items-center justify-between gap-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b5956a] focus-visible:ring-offset-2",
+                            isProduct
+                              ? "min-h-12 rounded-full bg-[#463b34] px-4 py-3 text-lg font-semibold text-white hover:bg-[#2f2722]"
+                              : "rounded-md border-l-[3px] px-3 py-2 text-xl",
+                            !isProduct &&
+                              (isActive
+                                ? "border-[#b5956a] bg-[#f4eee7] font-semibold text-[#463b34]"
+                                : "border-transparent text-gray-800 hover:bg-stone-50 hover:text-[#463b34]"),
+                            isProduct &&
+                              isActive &&
+                              "ring-2 ring-[#b5956a] ring-offset-2",
+                          )}>
+                          <span className="flex items-center gap-3">
+                            {isProduct && (
+                              <Package
+                                aria-hidden="true"
+                                className="h-5 w-5 shrink-0"
+                              />
+                            )}
+                            {link.name}
+                          </span>
+                          {isProduct ? (
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
+                            />
+                          ) : (
+                            <ChevronRight
+                              aria-hidden="true"
+                              className={cn(
+                                "h-4 w-4 shrink-0 text-[#b5956a] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100",
+                                isActive ? "opacity-100" : "opacity-0",
+                              )}
+                            />
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </nav>
 
                   <div className="p-6 bg-gray-50 border-t border-gray-100 space-y-4">
                     <Link

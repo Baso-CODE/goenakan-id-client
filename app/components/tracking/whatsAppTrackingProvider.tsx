@@ -51,6 +51,12 @@ const VALID_CTA_NAMES = [
   "product_request_quote",
   "product_description_b2b",
   "customize_request_whatsapp",
+
+  // Article WhatsApp CTAs
+  "article_sidebar_consultation",
+  "article_related_product",
+  "article_body",
+
   "unknown_wa_cta",
 ] as const;
 
