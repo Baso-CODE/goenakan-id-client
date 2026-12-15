@@ -200,6 +200,8 @@ export async function trackWhatsappClick({
   try {
     // Ambil GA ID sebelum operasi async agar cocok dengan waktu klik.
     const gaIdsAtClick = readGaIdsAtClick();
+    // Read Meta cookies at click time, never from the preload cache.
+    const metaIdsAtClick = { fbp: readCookie("_fbp"), fbc: readCookie("_fbc") };
     const attribution = await getWhatsappAttribution();
 
     const response = await fetch(
@@ -216,6 +218,7 @@ export async function trackWhatsappClick({
           attribution: {
             ...attribution, // first dan last touch yang ada tetap dipakai.
             ...gaIdsAtClick, // GA ID harus berasal dari cookie saat klik.
+            ...metaIdsAtClick,
           },
         }),
         keepalive: true,

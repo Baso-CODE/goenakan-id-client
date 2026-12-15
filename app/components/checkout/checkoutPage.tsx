@@ -679,7 +679,10 @@ export default function CheckoutPage() {
           subtotal: orderSubtotal,
           shippingCost: 0,
           totalAmount: orderSubtotal,
-          attribution,
+          attribution: {
+            ...(attribution ?? {}),
+            event_source_url: `${window.location.origin}${window.location.pathname}`,
+          },
         }),
       });
 
