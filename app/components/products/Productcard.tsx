@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
+import { useState } from "react";
 
 import { Product } from "@/app/types/product.type";
 import { getOptimizedImageUrl } from "@/app/utils/mediaOptimization";
@@ -31,6 +32,12 @@ export function ProductCard({
 }: ProductCardProps) {
   const t = useTranslations("Product-Card");
   const currency = product.currencyCode || "IDR";
+  const secondaryImage = product.secondaryImage && product.secondaryImage !== product.image ? product.secondaryImage : null;
+  const secondarySrc = secondaryImage ? getOptimizedImageUrl(secondaryImage, 600) || secondaryImage : null;
+  const [hovered, setHovered] = useState(false);
+  const [requestedSrc, setRequestedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const showSecondary = Boolean(hovered && secondarySrc && loadedSrc === secondarySrc);
 
   return (
     <Link
@@ -40,6 +47,13 @@ export function ProductCard({
           trackProductSelection(product, listContext, index);
         }
       }}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse" || !secondarySrc || !window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) return;
+        setRequestedSrc(secondarySrc);
+        setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onPointerCancel={() => setHovered(false)}
       className="group flex flex-col h-full">
       <div className="relative flex flex-col h-full bg-white border border-stone-100 rounded-sm overflow-hidden transition-all duration-300 hover:shadow-md hover:-translate-y-0.5">
         {/* Bagian Gambar */}
@@ -51,6 +65,20 @@ export function ProductCard({
             className="object-cover transition-transform duration-500 group-hover:scale-105"
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
+          {secondarySrc && requestedSrc === secondarySrc && (
+            <Image
+              key={secondarySrc}
+              src={secondarySrc}
+              alt=""
+              aria-hidden="true"
+              fill
+              loading="eager"
+              onLoad={() => setLoadedSrc(secondarySrc)}
+              onError={() => setLoadedSrc(null)}
+              className={`pointer-events-none object-cover transition-opacity duration-300 motion-reduce:transition-none ${showSecondary ? "opacity-100" : "opacity-0"}`}
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            />
+          )}
         </div>
 
         {/* Bagian Informasi Produk */}

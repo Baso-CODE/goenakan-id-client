@@ -6,7 +6,7 @@ import { trackGenerateLead } from "@/app/lib/tracking/leadTracking";
 import { CategoryPublic } from "@/app/types/categoryProduct.type";
 import { ContactPayload } from "@/app/types/contactMessage.type";
 import { Link } from "@/i18n/routing";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +14,12 @@ const WHATSAPP_NUMBER = "6282387902238";
 
 export function ContactForm() {
   const locale = useLocale();
+  const t = useTranslations("ContactForm");
+
+  const handleInvalid = (e: React.InvalidEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const field = e.currentTarget;
+    field.setCustomValidity(field.validity.valueMissing ? t("required") : field.validity.typeMismatch ? t("emailInvalid") : t("invalid"));
+  };
 
   const [form, setForm] = useState<ContactPayload>({
     name: "",
@@ -52,6 +58,7 @@ export function ContactForm() {
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
     >,
   ) => {
+    e.target.setCustomValidity("");
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
@@ -60,7 +67,7 @@ export function ContactForm() {
     if (isSubmitting) return;
 
     setIsSubmitting(true);
-    const toastId = toast.loading("Sedang mengirim pesan...");
+    const toastId = toast.loading(t("loading"));
 
     const selectedInterest = `${productCategoryName} - ${itemCategoryName}`;
     const payload = { ...form, interest: selectedInterest };
@@ -69,13 +76,13 @@ export function ContactForm() {
       const leadId = await submitContactMessage(payload);
 
       if (leadId === null) {
-        toast.error("Gagal mengirim pesan ke sistem. Silakan coba lagi.", {
+        toast.error(t("submitError"), {
           id: toastId,
         });
         return;
       }
 
-      toast.success("Pesan berhasil terkirim ke sistem!", {
+      toast.success(t("success"), {
         id: toastId,
       });
 
@@ -112,7 +119,7 @@ export function ContactForm() {
       setItemCategoryName("");
     } catch (error) {
       console.error("Contact form submission error:", error);
-      toast.error("Terjadi kesalahan koneksi server.", {
+      toast.error(t("connectionError"), {
         id: toastId,
       });
     } finally {
@@ -128,23 +135,23 @@ export function ContactForm() {
       <div className="w-full max-w-4xl">
         <div className="text-center mb-8">
           <h1 className="text-5xl text-stone-800 mb-4 font-light">
-            Contact us
+            {t("heading")}
           </h1>
           <p className="text-stone-500 text-base leading-relaxed">
-            Every project starts with a clear conversation. Reach out to discuss
-            your ideas,
-            <br className="hidden sm:block" /> and let us help shape them into a
-            well-crafted custom product.
+            {t("introFirst")}
+            <br className="hidden sm:block" /> {t("introSecond")}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form key={locale} onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="relative">
               <input
                 type="text"
                 name="name"
-                placeholder="Your name"
+                placeholder={t("name")}
+                aria-label={t("name")}
+                onInvalid={handleInvalid}
                 value={form.name}
                 onChange={handleChange}
                 required
@@ -159,7 +166,9 @@ export function ContactForm() {
               <input
                 type="email"
                 name="email"
-                placeholder="Email address"
+                placeholder={t("email")}
+                aria-label={t("email")}
+                onInvalid={handleInvalid}
                 value={form.email}
                 onChange={handleChange}
                 required
@@ -174,7 +183,9 @@ export function ContactForm() {
               <input
                 type="tel"
                 name="phone"
-                placeholder="Phone/Whatsapp Number"
+                placeholder={t("phone")}
+                aria-label={t("phone")}
+                onInvalid={handleInvalid}
                 value={form.phone}
                 onChange={handleChange}
                 required
@@ -191,6 +202,7 @@ export function ContactForm() {
             <div className="relative">
               <select
                 value={productCategoryName}
+                aria-label={t("productCategory")}
                 onChange={(e) => {
                   setProductCategoryName(e.target.value);
                   setItemCategoryName("");
@@ -198,7 +210,7 @@ export function ContactForm() {
                 disabled={isSubmitting}
                 className={`${inputClass} appearance-none cursor-pointer`}>
                 <option value="" disabled>
-                  Select Product Category
+                  {t("productCategory")}
                 </option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
@@ -220,11 +232,12 @@ export function ContactForm() {
             <div className="relative">
               <select
                 value={itemCategoryName}
+                aria-label={t("itemCategory")}
                 onChange={(e) => setItemCategoryName(e.target.value)}
                 disabled={isSubmitting || !productCategoryName}
                 className={`${inputClass} appearance-none cursor-pointer disabled:bg-stone-200`}>
                 <option value="" disabled>
-                  Select Item Category
+                  {t("itemCategory")}
                 </option>
                 {/* Looping hanya dari array anak (activeItemCategories) */}
                 {activeItemCategories.map((child) => (
@@ -249,7 +262,9 @@ export function ContactForm() {
           <div className="relative">
             <textarea
               name="message"
-              placeholder="How can we help?"
+              placeholder={t("message")}
+              aria-label={t("message")}
+              onInvalid={handleInvalid}
               value={form.message}
               onChange={handleChange}
               rows={8}
@@ -267,22 +282,22 @@ export function ContactForm() {
               type="submit"
               disabled={isSubmitting}
               className="bg-stone-800 text-white text-sm px-10 py-3 rounded-sm hover:bg-stone-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed">
-              {isSubmitting ? "Sending..." : "Send your message"}
+              {isSubmitting ? t("sending") : t("send")}
             </button>
           </div>
 
           <p className="text-center text-[11px] text-stone-400 mt-1 leading-relaxed">
-            By clicking, you agree to our{" "}
+            {t("agreement")}{" "}
             <Link
               href="/terms"
               className="underline hover:text-stone-600 transition-colors">
-              Terms & Conditions
+              {t("terms")}
             </Link>
             ,{" "}
             <Link
               href="/privacy"
               className="underline hover:text-stone-600 transition-colors">
-              Privacy and Data Protection Policy
+              {t("privacy")}
             </Link>
           </p>
         </form>

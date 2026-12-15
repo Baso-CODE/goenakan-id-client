@@ -21,7 +21,7 @@ export const ShortStorySection = () => {
 
           {/* Kolom Kanan: Deskripsi & Team */}
           <div className="md:col-span-8">
-            <p className="text-lg text-slate-700 leading-relaxed mb-12 max-w-full mt-5">
+            <p className="text-lg text-slate-700 leading-relaxed mb-8 max-w-full mt-5">
               {t("description")}
             </p>
 
@@ -35,11 +35,7 @@ export const ShortStorySection = () => {
                 const linkedin = t(`team.${key}.linkedin`);
 
                 return (
-                  <div key={index} className="flex flex-col group h-full">
-                    {/* Placeholder Gambar */}
-                    <div className="aspect-4/5 bg-gray-200 mb-4 overflow-hidden shrink-0">
-                      <div className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 bg-[#D9D9D9]" />
-                    </div>
+                  <div key={index} className="flex flex-col h-full border-t border-stone-200 pt-5">
 
                     {/* Info Owner */}
                     <h3 className="text-xl font-medium">{name}</h3>

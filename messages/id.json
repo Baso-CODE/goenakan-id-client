@@ -1,4 +1,29 @@
 {
+  "ContactForm": {
+    "heading": "Hubungi Kami",
+    "introFirst": "Setiap proyek dimulai dengan percakapan yang jelas. Hubungi kami untuk mendiskusikan ide Anda,",
+    "introSecond": "dan kami akan membantu mewujudkannya menjadi produk kustom yang berkualitas.",
+    "name": "Nama Anda",
+    "email": "Alamat email",
+    "phone": "Nomor HP/WhatsApp",
+    "productCategory": "Pilih Kategori Produk",
+    "itemCategory": "Pilih Kategori Item",
+    "message": "Apa yang dapat kami bantu?",
+    "sending": "Sedang mengirim...",
+    "send": "Kirim pesan Anda",
+    "loading": "Sedang mengirim pesan...",
+    "submitError": "Gagal mengirim pesan. Silakan coba lagi.",
+    "success": "Pesan berhasil terkirim!",
+    "connectionError": "Terjadi kesalahan koneksi server. Silakan coba lagi.",
+    "agreement": "Dengan mengirim pesan, Anda menyetujui",
+    "terms": "Syarat dan Ketentuan",
+    "privacy": "Kebijakan Privasi dan Perlindungan Data",
+    "required": "Mohon isi kolom ini.",
+    "emailInvalid": "Mohon masukkan alamat email yang valid.",
+    "invalid": "Mohon periksa kembali isian ini.",
+    "location": "Lokasi Kami",
+    "mapTitle": "Lokasi Goenakan Indonesia"
+  },
   "Metadata": {
     "homeTitle": "Merchandise & Souvenir Custom | Goenakan Indonesia",
     "homeDescription": "Goenakan Indonesia adalah spesialis produk custom. Kami mengubah ide hebat Anda menjadi produk nyata yang berkualitas tinggi.",
@@ -146,6 +171,13 @@
   },
   
   "Occasions": {
+    "backHome": "Kembali ke beranda",
+    "backList": "Lihat semua acara",
+    "noImage": "Foto belum tersedia",
+    "emptyList": "Belum ada acara yang tersedia saat ini.",
+    "emptyDetail": "Belum ada portofolio produk untuk acara ini.",
+    "detailDescription": "Jelajahi produk kustom yang kami buat untuk acara ini.",
+    "forClient": "Untuk {client}",
     "title": "Produk yang dibuat sesuai kebutuhan acara.",
     "description": "Setiap acara punya tujuannya sendiri, dan setiap produk yang kami buat mencerminkan hal itu. Goenakan Indonesia menghadirkan produk kustom yang dirancang sesuai kebutuhanmu baik untuk acara personal maupun bisnis.",
     "orderedTimes": "dipesan {count} kali"

@@ -16,6 +16,7 @@ export interface Product extends ProductListTrackingFields {
   sold: number;
   slug: string;
   image: string;
+  secondaryImage?: string | null;
   category: string;
   availability: "in_stock" | "out_of_stock";
   itemCategoryName?: string | null;
