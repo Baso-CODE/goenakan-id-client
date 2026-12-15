@@ -1,4 +1,29 @@
 {
+  "ContactForm": {
+    "heading": "Contact us",
+    "introFirst": "Every project starts with a clear conversation. Reach out to discuss your ideas,",
+    "introSecond": "and let us help shape them into a well-crafted custom product.",
+    "name": "Your name",
+    "email": "Email address",
+    "phone": "Phone/WhatsApp number",
+    "productCategory": "Select Product Category",
+    "itemCategory": "Select Item Category",
+    "message": "How can we help?",
+    "sending": "Sending...",
+    "send": "Send your message",
+    "loading": "Sending your message...",
+    "submitError": "Unable to send your message. Please try again.",
+    "success": "Your message has been sent!",
+    "connectionError": "A server connection error occurred. Please try again.",
+    "agreement": "By sending your message, you agree to our",
+    "terms": "Terms & Conditions",
+    "privacy": "Privacy and Data Protection Policy",
+    "required": "Please fill out this field.",
+    "emailInvalid": "Please enter a valid email address.",
+    "invalid": "Please check this field.",
+    "location": "Our Location",
+    "mapTitle": "Goenakan Indonesia Location"
+  },
 
   "Metadata": {
     "homeTitle": "Custom Merchandise & Souvenir | Goenakan Indonesia",
@@ -143,6 +168,13 @@
   },
 
   "Occasions": {
+    "backHome": "Back to home",
+    "backList": "View all occasions",
+    "noImage": "Image unavailable",
+    "emptyList": "No occasions available yet.",
+    "emptyDetail": "No product portfolios available for this occasion yet.",
+    "detailDescription": "Explore the custom products we created for this occasion.",
+    "forClient": "For {client}",
     "title": "Custom products made for different occasions.",
     "description": "Each project has its own purpose, and each product we make reflects that. Goenakan Indonesia crafts custom products designed to meet your specific needs, whether personal or business.",
     "orderedTimes": "ordered {count} times"

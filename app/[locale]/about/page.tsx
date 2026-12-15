@@ -26,7 +26,7 @@ export default function AboutPageClient() {
 
   return (
     <>
-      <AboutUsTimeline />
+      <AboutUsTimeline showBackground={false} />
       <ShortStorySection />
       <CoreValues />
       <BelovedClients clients={clients} speed={35} storiesHref="/portfolio" />

@@ -22,11 +22,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ContactPage() {
+export default async function ContactPage({ params }: Props) {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "ContactForm" });
   return (
     <>
       <ContactForm />
-      <LocationMap height="500px" />
+      <LocationMap height="500px" title={t("location")} mapTitle={t("mapTitle")} />
     </>
   );
 }

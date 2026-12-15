@@ -6,17 +6,20 @@ import Image from "next/image";
 
 interface AboutUsTimelineProps {
   backgroundImage?: string;
+  showBackground?: boolean;
 }
 
 export function AboutUsTimeline({
   backgroundImage = "/images/about/bg-about-timeline.png",
+  showBackground = true,
 }: AboutUsTimelineProps) {
   const t = useTranslations("AboutTimeline");
 
   const timelineKeys = ["item1", "item2", "item3", "item4"];
 
   return (
-    <section className="relative w-full overflow-hidden">
+    <section className="relative w-full overflow-hidden bg-stone-900">
+      {showBackground && (
       <div className="absolute inset-0 z-0">
         <Image
           src={backgroundImage}
@@ -27,6 +30,8 @@ export function AboutUsTimeline({
         />
         <div className="absolute inset-0 bg-linear-to-b from-black/80 via-black/65 to-black/75" />
       </div>
+
+      )}
 
       {/* Content */}
       <div className="relative z-10 max-w-5xl mx-auto px-6 py-16 md:py-20">
