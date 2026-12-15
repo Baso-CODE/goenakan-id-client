@@ -102,6 +102,7 @@ function normalizeVisit(
     const param = rawParams[key];
 
     if (typeof param === "string" && param.trim()) {
+      if (key === "fbclid" && param.length > 500) continue;
       params[key] = param.slice(0, 500);
     }
   }
@@ -164,6 +165,7 @@ export function getAttributionFromUrl(url: URL): AttributionVisit | null {
     const value = url.searchParams.get(key)?.trim();
 
     if (value) {
+      if (key === "fbclid" && value.length > 500) continue;
       params[key] = value.slice(0, 500);
     }
   }
