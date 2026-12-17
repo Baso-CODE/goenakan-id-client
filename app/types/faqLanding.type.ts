@@ -8,6 +8,7 @@ export interface FaqItem {
   isFeatured: boolean;
   isActive: boolean;
   categoryId?: string | null;
+  category?: { id: string; nameId: string; nameEn: string; slug: string } | null;
   createdAt: string;
   updatedAt: string;
 }

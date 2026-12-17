@@ -1,6 +1,7 @@
 "use client";
 
 import PayNowButton from "@/app/components/checkout/payNowButton";
+import { CopyOrderNumber } from "@/app/components/shared/CopyOrderNumber";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { formatAttributeLabel } from "@/app/utils/formatAttributeLabel";
 import { Link } from "@/i18n/routing";
@@ -215,12 +216,15 @@ export default function OrderDetailPage() {
           <div className="lg:col-span-2 space-y-6">
             {/* Main Info Card */}
             <div className="bg-white border border-stone-200 rounded-xl overflow-hidden shadow-sm">
-              <div className="bg-[#463b34] p-6 text-white flex justify-between items-center">
-                <div>
+              <div className="bg-[#463b34] p-4 sm:p-6 text-white flex flex-wrap justify-between items-center gap-3">
+                <div className="min-w-0">
                   <p className="text-stone-300 text-[10px] uppercase tracking-widest font-bold">
-                    Order Number
+                    {locale === "en" ? "Order Number" : "Nomor Pesanan"}
                   </p>
-                  <h1 className="text-xl font-serif">{order.orderNumber}</h1>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h1 className="text-xl font-serif break-all">{order.orderNumber}</h1>
+                    <CopyOrderNumber orderNumber={order.orderNumber} className="text-white hover:bg-white/15" />
+                  </div>
                 </div>
                 <span
                   className={`px-4 py-1 text-[10px] uppercase font-bold rounded-full border ${

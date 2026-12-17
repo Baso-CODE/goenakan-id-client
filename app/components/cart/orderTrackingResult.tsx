@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyOrderNumber } from "@/app/components/shared/CopyOrderNumber";
 import { formatAttributeLabel } from "@/app/utils/formatAttributeLabel";
 import { formatCurrency } from "@/app/utils/formatCurrency";
 import {
@@ -47,14 +48,15 @@ export function OrderTrackingResult({
       {/* ── Left: Order Detail ── */}
       <div className="border border-stone-200 rounded-sm bg-white overflow-hidden shadow-sm">
         {/* Order Number Header */}
-        <div className="bg-stone-100 px-5 py-4 flex items-start justify-between">
-          <div>
+        <div className="bg-stone-100 px-5 py-4 flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-xs text-stone-500 mb-1">
               {isEn ? "Order Details" : "Detail Pesanan"}
             </p>
-            <p className="text-xl font-bold text-stone-900 tracking-tight">
-              {orderNumber}
-            </p>
+            <div className="flex items-center gap-2 min-w-0">
+              <p className="text-xl font-bold text-stone-900 tracking-tight break-all">{orderNumber}</p>
+              <CopyOrderNumber orderNumber={orderNumber} className="text-stone-600 hover:bg-stone-200" />
+            </div>
           </div>
           <Button
             variant="ghost"

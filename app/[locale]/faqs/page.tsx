@@ -29,7 +29,7 @@ export default async function FaqRoutePage() {
 
   return (
     <>
-      <FaqPage title="Frequently Asked Questions" faqs={faqs} />
+      <FaqPage faqs={faqs} />
     </>
   );
 }
