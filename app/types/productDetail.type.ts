@@ -57,6 +57,8 @@ export interface ProductVariantDisplay {
   images: MediaItem[];
   attributes: AttributeDisplay[];
 
+  minimumOrderQuantity?: number;
+  minimumOrderQuantityAir?: number;
   priceTiers?: PriceTier[];
   priceTiersAir?: PriceTier[];
   stock: number;
@@ -85,6 +87,8 @@ export interface ProductDetail {
   sold: number;
   media: MediaItem[];
   variants?: ProductVariantDisplay[];
+  minimumOrderQuantity?: number;
+  minimumOrderQuantityAir?: number;
   priceTiers: PriceTier[];
   priceTiersAir?: PriceTier[];
   description: string;

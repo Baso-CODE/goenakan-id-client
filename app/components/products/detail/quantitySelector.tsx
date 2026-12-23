@@ -23,8 +23,8 @@ export function QuantitySelector({
 
   const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     if (disabled) return;
-    const val = parseInt(e.target.value, 10);
-    if (isNaN(val) || val < min) {
+    const val = Number(e.target.value);
+    if (!Number.isSafeInteger(val) || val < min) {
       onChange(min);
     }
   };
@@ -43,12 +43,13 @@ export function QuantitySelector({
         <input
           type="number"
           min={min}
+          step={1}
           disabled={disabled}
           value={quantity || ""}
           onChange={(e) => {
             if (disabled) return;
-            const val = parseInt(e.target.value, 10);
-            onChange(isNaN(val) ? 0 : val);
+            const val = Number(e.target.value);
+            onChange(Number.isSafeInteger(val) ? val : 0);
           }}
           onBlur={handleBlur}
           className="w-12 text-center text-sm font-medium text-stone-800 border-none p-0 focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:text-stone-400 disabled:cursor-not-allowed"

@@ -1,6 +1,7 @@
 "use client";
 
 import { saveCheckoutSelection } from "@/app/lib/cart/checkoutSelection";
+import { isCartQuantityValid, isValidQuantity, minimumQuantityMessage, normalizeMinimumOrderQuantity } from "@/app/lib/cart/minimumOrderQuantity";
 import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
 import { cartToEcommerceItems } from "@/app/lib/tracking/ecommerce";
 import { useCartStore } from "@/app/store/useCartStore";
@@ -80,6 +81,11 @@ export default function CartPage() {
       return;
     }
 
+    const minimum = normalizeMinimumOrderQuantity(currentItem.minimumOrderQuantity);
+    if (minimum === null || !isValidQuantity(nextQuantity, minimum)) {
+      toast.error(minimumQuantityMessage(minimum, locale));
+      return;
+    }
     if (nextQuantity === currentItem.quantity) return;
 
     const delta = nextQuantity - currentItem.quantity;
@@ -88,7 +94,7 @@ export default function CartPage() {
     setIsCartUpdating(true);
 
     try {
-      await updateQty(id, delta, token);
+      await updateQty(id, delta, token, locale);
     } finally {
       cartUpdatingRef.current = false;
       setIsCartUpdating(false);
@@ -134,6 +140,8 @@ export default function CartPage() {
   const selectedCartItems = cartItems.filter(
     (item) => !excludedIds.includes(String(item.id)),
   );
+
+  const invalidSelectedItem = selectedCartItems.find((item) => !isCartQuantityValid(item));
 
   const allSelected =
     cartItems.length > 0 && selectedCartItems.length === cartItems.length;
@@ -250,6 +258,12 @@ export default function CartPage() {
       return;
     }
 
+    if (invalidSelectedItem) {
+      toast.error(minimumQuantityMessage(
+        normalizeMinimumOrderQuantity(invalidSelectedItem.minimumOrderQuantity), locale,
+      ));
+      return;
+    }
     if (status === "authenticated" && (!session?.user?.id || !token)) {
       return;
     }
@@ -502,7 +516,7 @@ export default function CartPage() {
                                   size="icon"
                                   className="w-6 h-6 rounded-sm border-stone-300"
                                   disabled={
-                                    item.quantity <= 1 ||
+                                    item.quantity <= (normalizeMinimumOrderQuantity(item.minimumOrderQuantity) ?? Infinity) ||
                                     isCartUpdating ||
                                     loading
                                   }
@@ -590,19 +604,34 @@ export default function CartPage() {
                                   variant="outline"
                                   size="icon"
                                   className="w-6 h-6 rounded-sm border-stone-300"
-                                  disabled={isCartUpdating || loading}
+                                  disabled={isCartUpdating || loading || normalizeMinimumOrderQuantity(item.minimumOrderQuantity) === null}
                                   aria-label={
                                     isEn ? "Increase quantity" : "Tambah jumlah"
                                   }
                                   onClick={() =>
                                     void handleQuantityChange(
                                       item.id,
-                                      item.quantity + 1,
+                                      Math.max(item.quantity + 1, normalizeMinimumOrderQuantity(item.minimumOrderQuantity) ?? 1),
                                     )
                                   }>
                                   <Plus className="w-3 h-3" />
                                 </Button>
                               </div>
+
+                              <p className={`text-[11px] text-right ${isCartQuantityValid(item) ? "text-stone-500" : "text-red-600 font-medium"}`}>
+                                {minimumQuantityMessage(normalizeMinimumOrderQuantity(item.minimumOrderQuantity), locale)}
+                              </p>
+                              {!isCartQuantityValid(item) && normalizeMinimumOrderQuantity(item.minimumOrderQuantity) !== null && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={isCartUpdating || loading}
+                                  onClick={() => void handleQuantityChange(item.id, normalizeMinimumOrderQuantity(item.minimumOrderQuantity)!)}
+                                >
+                                  {isEn ? "Set to minimum" : "Atur ke minimum"}
+                                </Button>
+                              )}
 
                               {isCartUpdating && (
                                 <p
@@ -646,6 +675,12 @@ export default function CartPage() {
                   <p className="text-[10px] text-stone-400 w-full max-w-sm text-right">
                     {t("summary.taxNote")}
                   </p>
+                  {invalidSelectedItem && (
+                    <p role="alert" className="text-xs text-red-600 text-right max-w-sm">
+                      {isEn ? "Adjust the selected product quantity before checkout." : "Sesuaikan jumlah produk terpilih sebelum checkout."}
+                      {" "}{invalidSelectedItem.name}: {minimumQuantityMessage(normalizeMinimumOrderQuantity(invalidSelectedItem.minimumOrderQuantity), locale)}
+                    </p>
+                  )}
                   <Button
                     type="button"
                     disabled={
@@ -653,7 +688,8 @@ export default function CartPage() {
                       loading ||
                       status === "loading" ||
                       readyCartKey !== cartKey ||
-                      selectedCartItems.length === 0
+                      selectedCartItems.length === 0 ||
+                      !!invalidSelectedItem
                     }
                     onClick={handleCheckout}
                     className="w-full max-w-sm bg-[#463b34] hover:bg-stone-700 text-white text-xs font-bold tracking-widest uppercase rounded-sm py-6 mt-2 disabled:opacity-50">

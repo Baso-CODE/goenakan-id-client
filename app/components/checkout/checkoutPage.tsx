@@ -19,6 +19,9 @@ import {
 } from "@/app/lib/cart/checkoutSelection";
 
 import { isSameCartConfiguration } from "@/app/lib/cart/cartItemIdentity";
+import { canonicalCountry, SHIPPING_ADDRESS_ERROR_PREFIX, shippingAddressIssueMessage, validateCheckoutAddress } from "@/app/lib/address/shippingAddress";
+import { useShippingRegions } from "@/app/lib/address/useShippingRegions";
+import { isCartQuantityValid, minimumQuantityMessage, normalizeMinimumOrderQuantity } from "@/app/lib/cart/minimumOrderQuantity";
 import type { CartItemUI } from "@/app/types/itemCart/cartItemUI.type";
 import { apiUrl } from "@/app/utils/ApiUrl";
 import { formatCurrency } from "@/app/utils/formatCurrency";
@@ -78,8 +81,6 @@ interface CustomerAddress {
   isDefault: boolean;
 }
 
-const WILAYAH_BASE_PATH = "/wilayah";
-const GLOBAL_API_URL = "https://countriesnow.space/api/v0.1";
 
 // Komponen ComboBox internal untuk pemilihan wilayah
 function RegionCombobox({
@@ -247,6 +248,7 @@ export default function CheckoutPage() {
   const cartItems = checkoutReady ? checkoutState.items : EMPTY_CHECKOUT_ITEMS;
 
   const currencyCode = checkoutReady ? checkoutState.currencyCode : "IDR";
+  const invalidCheckoutItem = cartItems.find((item) => !isCartQuantityValid(item));
 
   useEffect(() => {
     if (!checkoutScope) return;
@@ -313,7 +315,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     // Jangan kirim jika keranjang kosong.
-    if (!cartItems.length) return;
+    if (!cartItems.length || cartItems.some((item) => !isCartQuantityValid(item))) return;
 
     // Kontrak GA4 tetap IDR: cartToEcommerceItems memakai
     // trackingPriceIdr yang disediakan backend untuk semua negara.
@@ -363,6 +365,7 @@ export default function CheckoutPage() {
   const [showAddressModal, setShowAddressModal] = useState(false);
 
   const [showAddAddressDialog, setShowAddAddressDialog] = useState(false);
+  const [addressToEdit, setAddressToEdit] = useState<CustomerAddress | null>(null);
 
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     null,
@@ -383,152 +386,12 @@ export default function CheckoutPage() {
     label: "",
   });
 
-  // States untuk Fetching Wilayah API
-  const [loadingRegion, setLoadingRegion] = useState(false);
   const [openCountry, setOpenCountry] = useState(false);
-  const [provinces, setProvinces] = useState<any[]>([]);
-  const [cities, setCities] = useState<any[]>([]);
-  const [districts, setDistricts] = useState<any[]>([]);
-  const [subDistricts, setSubDistricts] = useState<any[]>([]);
-  const [globalStates, setGlobalStates] = useState<any[]>([]);
-  const [globalCities, setGlobalCities] = useState<any[]>([]);
-
-  const isIndonesia = form.country === "Indonesia";
-
-  // === LOGIKA API WILAYAH BERURUTAN ===
-  useEffect(() => {
-    if (!isIndonesia) return;
-    const fetchProv = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${apiUrl}${WILAYAH_BASE_PATH}/provinces`);
-        const data = await res.json();
-        if (Array.isArray(data.data)) setProvinces(data.data);
-      } catch (err) {
-        console.error("Error fetch provinces:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchProv();
-  }, [isIndonesia]);
-
-  useEffect(() => {
-    if (!isIndonesia || !form.province) return;
-    const prov = provinces.find((p: any) => p.name === form.province);
-    if (!prov) return;
-
-    const fetchCitiesData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/regencies/${prov.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setCities(data.data);
-      } catch (err) {
-        console.error("Error fetch cities:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchCitiesData();
-  }, [form.province, isIndonesia, provinces]);
-
-  useEffect(() => {
-    if (!isIndonesia || !form.city) return;
-    const c = cities.find((p: any) => p.name === form.city);
-    if (!c) return;
-
-    const fetchDistrictsData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/districts/${c.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setDistricts(data.data);
-      } catch (err) {
-        console.error("Error fetch districts:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchDistrictsData();
-  }, [form.city, isIndonesia, cities]);
-
-  useEffect(() => {
-    if (!isIndonesia || !form.district) return;
-    const dist = districts.find((p: any) => p.name === form.district);
-    if (!dist) return;
-
-    const fetchSubDistrictsData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/villages/${dist.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setSubDistricts(data.data);
-      } catch (err) {
-        console.error("Error fetch subdistricts:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchSubDistrictsData();
-  }, [form.district, isIndonesia, districts]);
-
-  // Fetch Global States & Cities untuk luar Indonesia
-  useEffect(() => {
-    if (isIndonesia || !form.country) return;
-    const fetchGlobalStates = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${GLOBAL_API_URL}/countries/states`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ country: form.country }),
-        });
-        const json = await res.json();
-        if (json.data && json.data.states) {
-          setGlobalStates(json.data.states.map((s: any) => ({ name: s.name })));
-        } else {
-          setGlobalStates([]);
-        }
-      } catch (err) {
-        setGlobalStates([]);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchGlobalStates();
-  }, [form.country, isIndonesia]);
-
-  useEffect(() => {
-    if (isIndonesia || !form.country || !form.province) return;
-    const fetchGlobalCities = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${GLOBAL_API_URL}/countries/state/cities`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ country: form.country, state: form.province }),
-        });
-        const json = await res.json();
-        if (json.data) {
-          setGlobalCities(json.data.map((c: string) => ({ name: c })));
-        } else {
-          setGlobalCities([]);
-        }
-      } catch (err) {
-        setGlobalCities([]);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchGlobalCities();
-  }, [form.country, form.province, isIndonesia]);
+  const {
+    isIndonesia, provinces, cities, districts, subDistricts, globalStates, globalCities,
+    loadingRegion, regionError, retryRegions,
+  } = useShippingRegions(form);
+  const shippingValidation = validateCheckoutAddress(form);
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -547,7 +410,7 @@ export default function CheckoutPage() {
       ...prev,
       fullName: addr.recipient,
       phone: addr.phone,
-      country: addr.country || "Indonesia",
+      country: canonicalCountry(addr.country) || addr.country || "",
       province: addr.province || "",
       city: addr.city || "",
       district: addr.district || "",
@@ -574,6 +437,7 @@ export default function CheckoutPage() {
     applyAddressToForm(address);
 
     setShowAddAddressDialog(false);
+    setAddressToEdit(null);
     setShowAddressModal(false);
   };
 
@@ -588,12 +452,14 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!form.fullName || !form.phone || !form.address) {
-      toast.error(
-        locale === "en"
-          ? "Please complete your shipping information."
-          : "Mohon lengkapi data pengiriman Anda.",
-      );
+    if (invalidCheckoutItem) {
+      toast.error(minimumQuantityMessage(normalizeMinimumOrderQuantity(invalidCheckoutItem.minimumOrderQuantity), locale));
+      router.push("/cart");
+      return;
+    }
+    const validatedAddress = validateCheckoutAddress(form);
+    if (validatedAddress.issues.length > 0) {
+      toast.error(shippingAddressIssueMessage(validatedAddress.issues, locale));
       return;
     }
 
@@ -622,6 +488,13 @@ export default function CheckoutPage() {
         ids.includes(String(item.id)),
       );
 
+      const invalidFreshItem = orderedItems.find((item) => !isCartQuantityValid(item));
+      if (invalidFreshItem) {
+        toast.error(minimumQuantityMessage(normalizeMinimumOrderQuantity(invalidFreshItem.minimumOrderQuantity), locale));
+        router.push("/cart");
+        return;
+      }
+
       const cartChanged =
         orderedItems.length !== ids.length ||
         orderedItems.length !== cartItems.length ||
@@ -634,6 +507,7 @@ export default function CheckoutPage() {
           return (
             !previous ||
             previous.quantity !== item.quantity ||
+            previous.minimumOrderQuantity !== item.minimumOrderQuantity ||
             previous.price !== item.price ||
             !isSameCartConfiguration(previous, item)
           );
@@ -664,7 +538,19 @@ export default function CheckoutPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          form,
+          form: {
+            ...form,
+            fullName: validatedAddress.values.recipient,
+            phone: validatedAddress.values.phone,
+            country: validatedAddress.values.country,
+            province: validatedAddress.values.province,
+            city: validatedAddress.values.city,
+            district: validatedAddress.values.district,
+            subDistrict: validatedAddress.values.subDistrict,
+            postalCode: validatedAddress.values.postalCode,
+            address: validatedAddress.values.fullAddress,
+            email: validatedAddress.values.email,
+          },
           items: orderedItems.map((item) => ({
             productId: item.productId,
             variantId: item.variantId,
@@ -689,6 +575,11 @@ export default function CheckoutPage() {
       const orderData = await createOrderRes.json();
 
       if (!createOrderRes.ok || !orderData.success || !orderData.data?.id) {
+        // A known address rejection occurs before order persistence, unlike an ambiguous network error.
+        if (createOrderRes.status === 400 && typeof orderData.message === "string" &&
+            orderData.message.startsWith(SHIPPING_ADDRESS_ERROR_PREFIX)) {
+          orderRequestStarted = false;
+        }
         throw new Error(
           orderData.message ||
             (locale === "en"
@@ -887,7 +778,13 @@ export default function CheckoutPage() {
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({
+      ...prev, [name]: value,
+      ...(name === "province" && value !== prev.province ? { city: "", district: "", subDistrict: "", postalCode: "" } : {}),
+      ...(name === "city" && value !== prev.city ? { district: "", subDistrict: "", postalCode: "" } : {}),
+      ...(name === "district" && value !== prev.district ? { subDistrict: "", postalCode: "" } : {}),
+    }));
   };
   if (
     sessionStatus === "loading" ||
@@ -953,6 +850,7 @@ export default function CheckoutPage() {
                         if (userAddresses.length > 0) {
                           setShowAddressModal(true);
                         } else {
+                          setAddressToEdit(null);
                           setShowAddAddressDialog(true);
                         }
                       }}
@@ -971,7 +869,7 @@ export default function CheckoutPage() {
                 {/* Email Section */}
                 <div className="space-y-1">
                   <Label className="text-[10px] uppercase font-bold text-stone-400 ml-1">
-                    Contact Email
+                    {locale === "en" ? "Contact Email (optional)" : "Email Kontak (opsional)"}
                   </Label>
                   <Input
                     name="email"
@@ -1004,20 +902,42 @@ export default function CheckoutPage() {
                         {form.district ? `${form.district}, ` : ""}
                         {form.city}, {form.province} {form.postalCode}
                       </p>
+                      <p className="text-xs text-stone-500">{form.country}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isProcessing || isLoadingProfile || !selectedAddressId}
+                        onClick={() => {
+                          const selectedAddress = userAddresses.find((item) => item.id === selectedAddressId);
+                          if (selectedAddress) {
+                            setAddressToEdit(selectedAddress);
+                            setShowAddAddressDialog(true);
+                          }
+                        }}
+                        className="self-start mt-2 rounded-none"
+                      >
+                        {locale === "en" ? "Edit / complete address" : "Edit / lengkapi alamat"}
+                      </Button>
                     </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Input
                       name="fullName"
-                      placeholder="Recipient Name"
+                      aria-label={locale === "en" ? "Recipient name" : "Nama penerima"}
+                      aria-required
+                      placeholder={locale === "en" ? "Recipient Name *" : "Nama Penerima *"}
                       value={form.fullName}
                       onChange={handleChange}
                       className="rounded-none border-stone-300 bg-white"
                     />
                     <Input
                       name="phone"
-                      placeholder="Phone Number"
+                      type="tel"
+                      aria-label={locale === "en" ? "Phone number" : "Nomor telepon"}
+                      aria-required
+                      placeholder={locale === "en" ? "Phone Number *" : "Nomor Telepon *"}
                       value={form.phone}
                       onChange={handleChange}
                       className="rounded-none border-stone-300 bg-white"
@@ -1026,7 +946,7 @@ export default function CheckoutPage() {
                     {/* Negara / Country */}
                     <div className="flex flex-col gap-1 md:col-span-2">
                       <Label className="text-xs text-stone-500">
-                        Negara / Country
+                        Negara / Country *
                       </Label>
                       <Popover open={openCountry} onOpenChange={setOpenCountry}>
                         <PopoverTrigger asChild>
@@ -1101,7 +1021,7 @@ export default function CheckoutPage() {
                     {/* Provinsi */}
                     {isIndonesia || globalStates.length > 0 ? (
                       <RegionCombobox
-                        label="Provinsi"
+                        label={isIndonesia ? "Provinsi *" : "State / Provinsi (opsional)"}
                         placeholder="Pilih Provinsi"
                         list={isIndonesia ? provinces : globalStates}
                         value={form.province}
@@ -1114,13 +1034,14 @@ export default function CheckoutPage() {
                             city: "",
                             district: "",
                             subDistrict: "",
+                            postalCode: "",
                           }))
                         }
                       />
                     ) : (
                       <div className="flex flex-col gap-1">
                         <Label className="text-xs text-stone-500">
-                          Provinsi
+                          State / Provinsi (opsional)
                         </Label>
                         <Input
                           placeholder="Masukkan Provinsi"
@@ -1136,7 +1057,7 @@ export default function CheckoutPage() {
                     {/* Kota / Kabupaten */}
                     {isIndonesia || globalCities.length > 0 ? (
                       <RegionCombobox
-                        label="Kota / Kabupaten"
+                        label="Kota / Kabupaten *"
                         placeholder="Pilih Kota"
                         list={isIndonesia ? cities : globalCities}
                         value={form.city}
@@ -1148,20 +1069,22 @@ export default function CheckoutPage() {
                             city: val,
                             district: "",
                             subDistrict: "",
+                            postalCode: "",
                           }))
                         }
                       />
                     ) : (
                       <div className="flex flex-col gap-1">
                         <Label className="text-xs text-stone-500">
-                          Kota / Kabupaten
+                          Kota / Kabupaten *
                         </Label>
                         <Input
                           placeholder="Masukkan Kota"
                           value={form.city}
                           onChange={handleChange}
                           name="city"
-                          disabled={!form.province}
+                          aria-required
+                          disabled={!form.country}
                           className="rounded-none border-stone-300 bg-white"
                         />
                       </div>
@@ -1170,7 +1093,7 @@ export default function CheckoutPage() {
                     {/* Kecamatan */}
                     {isIndonesia ? (
                       <RegionCombobox
-                        label="Kecamatan"
+                        label="Kecamatan *"
                         placeholder="Pilih Kecamatan"
                         list={districts}
                         value={form.district}
@@ -1181,13 +1104,14 @@ export default function CheckoutPage() {
                             ...prev,
                             district: val,
                             subDistrict: "",
+                            postalCode: "",
                           }))
                         }
                       />
                     ) : (
                       <div className="flex flex-col gap-1">
                         <Label className="text-xs text-stone-500">
-                          Kecamatan
+                          Kecamatan (Opsional)
                         </Label>
                         <Input
                           placeholder="Masukkan Kecamatan"
@@ -1203,14 +1127,14 @@ export default function CheckoutPage() {
                     {/* Kelurahan */}
                     {isIndonesia ? (
                       <RegionCombobox
-                        label="Kelurahan"
+                        label="Desa / Kelurahan *"
                         placeholder="Pilih Kelurahan"
                         list={subDistricts}
                         value={form.subDistrict}
                         disabled={!form.district}
                         loading={loadingRegion}
                         onChange={(val) =>
-                          setForm((prev) => ({ ...prev, subDistrict: val }))
+                          setForm((prev) => ({ ...prev, subDistrict: val, postalCode: prev.subDistrict === val ? prev.postalCode : "" }))
                         }
                       />
                     ) : (
@@ -1231,9 +1155,12 @@ export default function CheckoutPage() {
 
                     {/* Kode Pos */}
                     <div className="flex flex-col gap-1 md:col-span-2">
-                      <Label className="text-xs text-stone-500">Kode Pos</Label>
+                      <Label className="text-xs text-stone-500">{isIndonesia ? "Kode Pos * (5 digit)" : "Postal Code (if applicable)"}</Label>
                       <Input
                         name="postalCode"
+                        aria-required={isIndonesia}
+                        inputMode={isIndonesia ? "numeric" : "text"}
+                        maxLength={isIndonesia ? 5 : 20}
                         placeholder="Postal Code"
                         value={form.postalCode}
                         onChange={handleChange}
@@ -1244,7 +1171,9 @@ export default function CheckoutPage() {
                     <div className="md:col-span-2">
                       <Textarea
                         name="address"
-                        placeholder="Full Address (Street, House No, etc.)"
+                        aria-required
+                        maxLength={1000}
+                        placeholder={locale === "en" ? "Full Address * (street, building/house number, unit, landmark)" : "Alamat Lengkap * (jalan, nomor rumah/gedung, RT/RW, unit, patokan jika ada)"}
                         value={form.address}
                         onChange={handleChange}
                         rows={3}
@@ -1252,6 +1181,19 @@ export default function CheckoutPage() {
                       />
                     </div>
                   </div>
+                )}
+                {regionError && !(token && userAddresses.length > 0) && (
+                  <div role="status" className="text-xs text-red-600 flex items-center gap-2">
+                    {locale === "en" ? "Unable to load regions." : "Wilayah gagal dimuat."}
+                    <Button type="button" size="sm" variant="outline" onClick={retryRegions}>
+                      {locale === "en" ? "Retry" : "Coba lagi"}
+                    </Button>
+                  </div>
+                )}
+                {shippingValidation.issues.length > 0 && (
+                  <p role="status" className="text-xs text-red-600 leading-relaxed">
+                    {shippingAddressIssueMessage(shippingValidation.issues, locale)}
+                  </p>
                 )}
               </div>
               <Separator />
@@ -1626,13 +1568,23 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
+                  {invalidCheckoutItem && (
+                    <div role="alert" className="text-xs text-red-600 space-y-2">
+                      <p>{invalidCheckoutItem.name}: {minimumQuantityMessage(normalizeMinimumOrderQuantity(invalidCheckoutItem.minimumOrderQuantity), locale)}</p>
+                      <Link href="/cart" className="underline font-medium">
+                        {locale === "en" ? "Return to cart" : "Kembali ke keranjang"}
+                      </Link>
+                    </div>
+                  )}
                   <Button
                     onClick={handlePlaceOrder}
                     disabled={
                       isProcessing ||
                       isLoadingProfile ||
                       !checkoutReady ||
-                      cartItems.length === 0
+                      cartItems.length === 0 ||
+                      !!invalidCheckoutItem ||
+                      shippingValidation.issues.length > 0
                     }
                     className="w-full bg-[#463b34] hover:bg-stone-800 text-white text-xs font-bold tracking-[0.2em] rounded-none py-6 transition-all">
                     {isProcessing ? "PROCESSING..." : "CONFIRM ORDER"}
@@ -1714,6 +1666,7 @@ export default function CheckoutPage() {
                 variant="outline"
                 onClick={() => {
                   setShowAddressModal(false);
+                  setAddressToEdit(null);
                   setShowAddAddressDialog(true);
                 }}
                 className="w-full rounded-none border-stone-300 text-[10px] font-bold tracking-widest uppercase py-6">
@@ -1726,9 +1679,11 @@ export default function CheckoutPage() {
       {token && showAddAddressDialog && (
         <AddressManager
           addOnly
+          initialAddress={addressToEdit ?? undefined}
           onCreated={handleAddressCreated}
           onClose={() => {
             setShowAddAddressDialog(false);
+            setAddressToEdit(null);
 
             if (userAddresses.length > 0) {
               setShowAddressModal(true);

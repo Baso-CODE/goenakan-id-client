@@ -1,6 +1,7 @@
 "use client";
 
 import { isSameCartConfiguration } from "@/app/lib/cart/cartItemIdentity";
+import { getProductMinimumOrderQuantity, isCartQuantityValid, isValidQuantity, minimumQuantityMessage } from "@/app/lib/cart/minimumOrderQuantity";
 import { saveCheckoutSelection } from "@/app/lib/cart/checkoutSelection";
 import { trackCustomizationEvent } from "@/app/lib/tracking/customizationEvents";
 import { pushEcommerceEvent } from "@/app/lib/tracking/dataLayer";
@@ -871,20 +872,18 @@ export function ProductDetailPage({
     product.basePriceAir,
   ]);
 
-  // 3. Pastikan quantity awal sinkron dengan tier saat komponen pertama kali dimuat
-  const [quantity, setQuantity] = useState(() => {
-    return activeTiers.length > 0 ? (activeTiers[0].minQty ?? 1) : 1;
-  });
+  const minAllowedQty = getProductMinimumOrderQuantity(
+    product, selectedVariant, selectedFreightMode === "AIR", activeTiers,
+  );
+  const [quantity, setQuantity] = useState(minAllowedQty);
+  const quantityValid = isValidQuantity(quantity, minAllowedQty);
 
-  // Sinkronkan quantity saat mode freight (SEA/AIR) berganti
+  // Synchronize when the selected variant or freight mode changes.
   useEffect(() => {
-    if (activeTiers.length > 0) {
-      const minQty = activeTiers[0].minQty ?? 1;
-      if (quantity < minQty) {
-        setQuantity(minQty);
-      }
-    }
-  }, [selectedFreightMode, activeTiers]);
+    setQuantity((previous) =>
+      isValidQuantity(previous, minAllowedQty) ? previous : minAllowedQty,
+    );
+  }, [selectedFreightMode, selectedVariantId, minAllowedQty]);
 
   // PERBAIKAN 1: Pindahkan logika useEffect ke dalam fungsi onClick varian
   const handleVariantSelect = (variantId: string) => {
@@ -927,12 +926,8 @@ export function ProductDetailPage({
     }
 
     // Jika quantity saat ini kurang dari batas minimal tier baru, naikkan angkanya
-    if (newActiveTiers.length > 0) {
-      const minQty = newActiveTiers[0].minQty ?? 1;
-      if (quantity < minQty) {
-        setQuantity(minQty);
-      }
-    }
+    const minQty = getProductMinimumOrderQuantity(product, variant, isAir, newActiveTiers);
+    if (!isValidQuantity(quantity, minQty)) setQuantity(minQty);
   };
 
   // PERBAIKAN 2: Derive selectedTierIndex langsung dari quantity (Tanpa useState & useEffect)
@@ -1207,7 +1202,7 @@ export function ProductDetailPage({
   // PERBAIKAN 3: Cukup ubah quantity, dan selectedTierIndex akan otomatis mengikuti
   const handleTierSelect = (index: number) => {
     const min = activeTiers[index]?.minQty ?? 1;
-    setQuantity(min);
+    setQuantity(Math.max(minAllowedQty, min));
   };
 
   const adminWhatsApp = "6282387902238";
@@ -1559,6 +1554,10 @@ export function ProductDetailPage({
   const handleAddToCart = async (
     checkoutAfterAdd = false,
   ): Promise<boolean> => {
+    if (!quantityValid) {
+      toast.error(minimumQuantityMessage(minAllowedQty, locale));
+      return false;
+    }
     const visibleGroups = attributeGroups.filter((group) => {
       if (
         group.parentValueId &&
@@ -1671,6 +1670,7 @@ export function ProductDetailPage({
       id: product.id,
       name: product.name,
       price: finalPrice,
+      minimumOrderQuantity: minAllowedQty,
       image:
         selectedVariant?.images?.[0]?.url ||
         product.media?.[0]?.url ||
@@ -1733,7 +1733,8 @@ export function ProductDetailPage({
 
         if (
           matchedItems.length !== 1 ||
-          matchedItems[0].quantity !== quantity
+          matchedItems[0].quantity !== quantity ||
+          !isCartQuantityValid(matchedItems[0])
         ) {
           toast.info(
             locale === "en"
@@ -1854,9 +1855,6 @@ export function ProductDetailPage({
       : selectedVariant
         ? selectedVariant.dimensionsString
         : product.dimensions);
-
-  const minAllowedQty =
-    activeTiers.length > 0 ? (activeTiers[0].minQty ?? 1) : 1;
 
   const renderAttributeGroup = (group: any) => {
     const isColorAttr =
@@ -2593,6 +2591,9 @@ export function ProductDetailPage({
                 disabled={isOutOfStock}
                 onChange={setQuantity}
               />
+              <p className={`text-xs ${quantityValid ? "text-stone-500" : "text-red-600 font-medium"}`}>
+                {minimumQuantityMessage(minAllowedQty, locale)}
+              </p>
 
               {/* Detail Rincian Harga */}
               {isCustomizing && activePrintFeesList.length > 0 && (
@@ -2634,9 +2635,9 @@ export function ProductDetailPage({
               <div className="flex gap-3 mt-2">
                 <button
                   onClick={() => void handleAddToCart()}
-                  disabled={isOutOfStock}
+                  disabled={isOutOfStock || !quantityValid}
                   className={`flex items-center justify-center gap-2 border border-stone-800 text-stone-800 text-sm font-medium px-5 py-2.5 rounded-sm transition-colors w-1/3 ${
-                    isOutOfStock
+                    isOutOfStock || !quantityValid
                       ? "opacity-40 cursor-not-allowed border-stone-300 text-stone-400 hover:bg-transparent"
                       : "hover:bg-stone-800 hover:text-white cursor-pointer"
                   }`}>
@@ -2661,9 +2662,9 @@ export function ProductDetailPage({
                 </button>
                 <button
                   onClick={handleOrderNow}
-                  disabled={isOutOfStock}
+                  disabled={isOutOfStock || !quantityValid}
                   className={`flex-1 text-white text-sm font-semibold px-5 py-2.5 rounded-sm transition-colors tracking-wide text-center ${
-                    isOutOfStock
+                    isOutOfStock || !quantityValid
                       ? "bg-stone-300 text-stone-500 cursor-not-allowed"
                       : "bg-stone-900 hover:bg-stone-800 cursor-pointer"
                   }`}>

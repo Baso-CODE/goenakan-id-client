@@ -2,6 +2,8 @@
 "use client";
 
 import { apiUrl } from "@/app/utils/ApiUrl";
+import { canonicalCountry, shippingAddressIssueMessage, validateShippingAddress } from "@/app/lib/address/shippingAddress";
+import { useShippingRegions } from "@/app/lib/address/useShippingRegions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,8 +39,6 @@ import { toast } from "sonner";
 // ==========================================
 // KONFIGURASI API WILAYAH
 // ==========================================
-const WILAYAH_BASE_PATH = "/wilayah";
-const GLOBAL_API_URL = "https://countriesnow.space/api/v0.1";
 
 interface ExtendedSession {
   user: {
@@ -169,14 +169,31 @@ function RegionCombobox({
 // ==========================================
 // MAIN COMPONENT: ADDRESS MANAGER
 // ==========================================
+function addressToForm(address: Address) {
+  return {
+    label: address.label || "",
+    recipient: address.recipient || "",
+    phone: address.phone || "",
+    country: canonicalCountry(address.country) || address.country || "",
+    province: address.province || "",
+    city: address.city || "",
+    district: address.district || "",
+    subDistrict: address.subDistrict || "",
+    postalCode: address.postalCode || "",
+    fullAddress: address.fullAddress || "",
+  };
+}
+
 interface AddressManagerProps {
   addOnly?: boolean;
+  initialAddress?: Address;
   onCreated?: (address: Address) => void;
   onClose?: () => void;
 }
 
 export function AddressManager({
   addOnly = false,
+  initialAddress,
   onCreated,
   onClose,
 }: AddressManagerProps = {}) {
@@ -189,25 +206,20 @@ export function AddressManager({
   const [loading, setLoading] = useState(!addOnly);
 
   const [dialogMode, setDialogMode] = useState<DialogMode>(
-    addOnly ? "add" : null,
+    addOnly ? (initialAddress ? "edit" : "add") : null,
   );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<string | null>(initialAddress?.id ?? null);
+  const [form, setForm] = useState(() => initialAddress ? addressToForm(initialAddress) : EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(
     null,
   );
-  // States untuk Fetching Wilayah
-  const [loadingRegion, setLoadingRegion] = useState(false);
   const [openCountry, setOpenCountry] = useState(false);
-  const [provinces, setProvinces] = useState<any[]>([]);
-  const [cities, setCities] = useState<any[]>([]);
-  const [districts, setDistricts] = useState<any[]>([]);
-  const [subDistricts, setSubDistricts] = useState<any[]>([]);
-  const [globalStates, setGlobalStates] = useState<any[]>([]);
-  const [globalCities, setGlobalCities] = useState<any[]>([]);
-
-  const isIndonesia = form.country === "Indonesia";
+  const {
+    isIndonesia, provinces, cities, districts, subDistricts, globalStates, globalCities,
+    loadingRegion, regionError, retryRegions,
+  } = useShippingRegions(form);
+  const validation = validateShippingAddress(form, { requireLabel: true });
 
   // === FETCH ALAMAT DARI DATABASE ===
   const fetchAddresses = async () => {
@@ -232,155 +244,17 @@ export function AddressManager({
     }
   }, [token, addOnly]);
 
-  // === LOGIKA API WILAYAH (MENGGUNAKAN FETCH + API URL MURNI) ===
-
-  // 1. Fetch Provinsi
-  useEffect(() => {
-    if (!isIndonesia) return;
-    const fetchProv = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${apiUrl}${WILAYAH_BASE_PATH}/provinces`);
-        const data = await res.json();
-        if (Array.isArray(data.data)) setProvinces(data.data);
-      } catch (err) {
-        console.error("Error fetch provinces:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchProv();
-  }, [isIndonesia]);
-
-  // 2. Fetch Kota/Kabupaten
-  useEffect(() => {
-    if (!isIndonesia || !form.province) return;
-    const prov = provinces.find((p: any) => p.name === form.province);
-    if (!prov) return;
-
-    const fetchCitiesData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/regencies/${prov.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setCities(data.data);
-      } catch (err) {
-        console.error("Error fetch cities:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchCitiesData();
-  }, [form.province, isIndonesia, provinces]);
-
-  // 3. Fetch Kecamatan
-  useEffect(() => {
-    if (!isIndonesia || !form.city) return;
-    const c = cities.find((p: any) => p.name === form.city);
-    if (!c) return;
-
-    const fetchDistrictsData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/districts/${c.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setDistricts(data.data);
-      } catch (err) {
-        console.error("Error fetch districts:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchDistrictsData();
-  }, [form.city, isIndonesia, cities]);
-
-  // 4. Fetch Kelurahan
-  useEffect(() => {
-    if (!isIndonesia || !form.district) return;
-    const dist = districts.find((p: any) => p.name === form.district);
-    if (!dist) return;
-
-    const fetchSubDistrictsData = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(
-          `${apiUrl}${WILAYAH_BASE_PATH}/villages/${dist.code}`,
-        );
-        const data = await res.json();
-        if (Array.isArray(data.data)) setSubDistricts(data.data);
-      } catch (err) {
-        console.error("Error fetch subdistricts:", err);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchSubDistrictsData();
-  }, [form.district, isIndonesia, districts]);
-
-  // Fetch Global States
-  useEffect(() => {
-    if (isIndonesia || !form.country) return;
-    const fetchGlobalStates = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${GLOBAL_API_URL}/countries/states`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ country: form.country }),
-        });
-        const json = await res.json();
-        if (json.data && json.data.states) {
-          setGlobalStates(json.data.states.map((s: any) => ({ name: s.name })));
-        } else {
-          setGlobalStates([]);
-        }
-      } catch (err) {
-        setGlobalStates([]);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchGlobalStates();
-  }, [form.country, isIndonesia]);
-
-  // Fetch Global Cities
-  useEffect(() => {
-    if (isIndonesia || !form.country || !form.province) return;
-    const fetchGlobalCities = async () => {
-      setLoadingRegion(true);
-      try {
-        const res = await fetch(`${GLOBAL_API_URL}/countries/state/cities`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            country: form.country,
-            state: form.province,
-          }),
-        });
-        const json = await res.json();
-        if (json.data) {
-          setGlobalCities(json.data.map((c: string) => ({ name: c })));
-        } else {
-          setGlobalCities([]);
-        }
-      } catch (err) {
-        setGlobalCities([]);
-      } finally {
-        setLoadingRegion(false);
-      }
-    };
-    fetchGlobalCities();
-  }, [form.country, form.province, isIndonesia]);
-
   // === HANDLERS ===
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({
+      ...prev, [name]: value,
+      ...(name === "province" && value !== prev.province ? { city: "", district: "", subDistrict: "", postalCode: "" } : {}),
+      ...(name === "city" && value !== prev.city ? { district: "", subDistrict: "", postalCode: "" } : {}),
+      ...(name === "district" && value !== prev.district ? { subDistrict: "", postalCode: "" } : {}),
+    }));
   };
 
   const closeDialog = () => {
@@ -401,18 +275,7 @@ export function AddressManager({
   };
 
   const openEdit = (address: Address) => {
-    setForm({
-      label: address.label,
-      recipient: address.recipient,
-      phone: address.phone,
-      country: address.country || "Indonesia",
-      province: address.province || "",
-      city: address.city || "",
-      district: address.district || "",
-      subDistrict: address.subDistrict || "",
-      postalCode: address.postalCode || "",
-      fullAddress: address.fullAddress,
-    });
+    setForm(addressToForm(address));
     setEditingId(address.id);
     setDialogMode("edit");
   };
@@ -420,43 +283,17 @@ export function AddressManager({
   const handleSave = async () => {
     if (!token || isSaving || !dialogMode) return;
 
+    const { values, issues } = validateShippingAddress(form, { requireLabel: true });
+    if (issues.length > 0) {
+      toast.error(shippingAddressIssueMessage(issues, locale));
+      return;
+    }
     const payload = {
-      ...form,
-      label: form.label.trim(),
-      recipient: form.recipient.trim(),
-      phone: form.phone.trim(),
-      fullAddress: form.fullAddress.trim(),
+      label: values.label, recipient: values.recipient, phone: values.phone,
+      country: values.country, province: values.province, city: values.city,
+      district: values.district, subDistrict: values.subDistrict,
+      postalCode: values.postalCode, fullAddress: values.fullAddress,
     };
-
-    if (
-      !payload.label ||
-      !payload.recipient ||
-      !payload.phone ||
-      !payload.fullAddress
-    ) {
-      toast.error(
-        locale === "en"
-          ? "Please complete all required address fields."
-          : "Mohon lengkapi seluruh data alamat yang wajib diisi.",
-      );
-      return;
-    }
-
-    if (
-      payload.country === "Indonesia" &&
-      (!payload.province ||
-        !payload.city ||
-        !payload.district ||
-        !payload.subDistrict ||
-        !payload.postalCode.trim())
-    ) {
-      toast.error(
-        locale === "en"
-          ? "Please complete your region and postal code."
-          : "Mohon lengkapi wilayah dan kode pos.",
-      );
-      return;
-    }
 
     setIsSaving(true);
 
@@ -499,7 +336,7 @@ export function AddressManager({
       setDialogMode(null);
 
       if (addOnly) {
-        if (isCreating && json.data?.id) {
+        if (json.data?.id) {
           onCreated?.(json.data as Address);
         } else {
           onClose?.();
@@ -659,7 +496,7 @@ export function AddressManager({
             {/* Row 1: Label */}
             <div className="flex flex-col gap-1">
               <Label className="text-xs text-stone-500">
-                {t("dialog.label")}
+                {t("dialog.label")} *
               </Label>
               <Input
                 name="label"
@@ -673,7 +510,7 @@ export function AddressManager({
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1">
                 <Label className="text-xs text-stone-500">
-                  {t("dialog.recipient")}
+                  {t("dialog.recipient")} *
                 </Label>
                 <Input
                   name="recipient"
@@ -685,10 +522,12 @@ export function AddressManager({
               </div>
               <div className="flex flex-col gap-1">
                 <Label className="text-xs text-stone-500">
-                  {t("dialog.phone")}
+                  {t("dialog.phone")} *
                 </Label>
                 <Input
                   name="phone"
+                  type="tel"
+                  aria-required
                   placeholder={t("dialog.placeholders.phone")}
                   value={form.phone}
                   onChange={handleChange}
@@ -699,10 +538,12 @@ export function AddressManager({
             {/* Row 3: Full Address */}
             <div className="flex flex-col gap-1">
               <Label className="text-xs text-stone-500">
-                {t("dialog.fullAddress")}
+                {t("dialog.fullAddress")} *
               </Label>
               <textarea
                 name="fullAddress"
+                aria-required
+                maxLength={1000}
                 rows={3}
                 placeholder={t("dialog.placeholders.fullAddress")}
                 value={form.fullAddress}
@@ -714,7 +555,7 @@ export function AddressManager({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-stone-100">
               {/* COUNTRY */}
               <div className="flex flex-col gap-1">
-                <Label className="text-xs text-stone-500">Negara</Label>
+                <Label className="text-xs text-stone-500">Negara *</Label>
                 <Popover open={openCountry} onOpenChange={setOpenCountry}>
                   <PopoverTrigger asChild type="button">
                     <Button
@@ -793,7 +634,7 @@ export function AddressManager({
               {isIndonesia || globalStates.length > 0 ? (
                 <RegionCombobox
                   portalContainer={dialogContainer}
-                  label={t("dialog.province")}
+                  label={isIndonesia ? `${t("dialog.province")} *` : `${t("dialog.province")} (opsional)`}
                   placeholder="Pilih Provinsi"
                   list={isIndonesia ? provinces : globalStates}
                   value={form.province}
@@ -806,6 +647,7 @@ export function AddressManager({
                       city: "",
                       district: "",
                       subDistrict: "",
+                      postalCode: "",
                     }))
                   }
                 />
@@ -828,7 +670,7 @@ export function AddressManager({
               {/* CITY */}
               {isIndonesia || globalCities.length > 0 ? (
                 <RegionCombobox
-                  label={t("dialog.city")}
+                  label={`${t("dialog.city")} *`}
                   placeholder="Pilih Kota"
                   list={isIndonesia ? cities : globalCities}
                   value={form.city}
@@ -840,6 +682,7 @@ export function AddressManager({
                       city: val,
                       district: "",
                       subDistrict: "",
+                      postalCode: "",
                     }))
                   }
                 />
@@ -853,7 +696,8 @@ export function AddressManager({
                     value={form.city}
                     onChange={handleChange}
                     name="city"
-                    disabled={!form.province}
+                    aria-required
+                    disabled={!form.country}
                     className={inputClass}
                   />
                 </div>
@@ -862,7 +706,7 @@ export function AddressManager({
               {/* DISTRICT */}
               {isIndonesia ? (
                 <RegionCombobox
-                  label={t("dialog.district")}
+                  label={`${t("dialog.district")} *`}
                   placeholder="Pilih Kecamatan"
                   list={districts}
                   value={form.district}
@@ -873,6 +717,7 @@ export function AddressManager({
                       ...prev,
                       district: val,
                       subDistrict: "",
+                      postalCode: "",
                     }))
                   }
                 />
@@ -895,14 +740,14 @@ export function AddressManager({
               {/* SUBDISTRICT (KELURAHAN) */}
               {isIndonesia ? (
                 <RegionCombobox
-                  label="Kelurahan"
+                  label="Desa / Kelurahan *"
                   placeholder="Pilih Kelurahan"
                   list={subDistricts}
                   value={form.subDistrict}
                   disabled={!form.district}
                   loading={loadingRegion}
                   onChange={(val) =>
-                    setForm((prev) => ({ ...prev, subDistrict: val }))
+                    setForm((prev) => ({ ...prev, subDistrict: val, postalCode: prev.subDistrict === val ? prev.postalCode : "" }))
                   }
                 />
               ) : (
@@ -924,10 +769,13 @@ export function AddressManager({
               {/* POSTAL CODE */}
               <div className="flex flex-col gap-1">
                 <Label className="text-xs text-stone-500">
-                  {t("dialog.postalCode")}
+                  {t("dialog.postalCode")} {isIndonesia ? "* (5 digit)" : "(if applicable)"}
                 </Label>
                 <Input
                   name="postalCode"
+                  aria-required={isIndonesia}
+                  inputMode={isIndonesia ? "numeric" : "text"}
+                  maxLength={isIndonesia ? 5 : 20}
                   placeholder={t("dialog.placeholders.postalCode")}
                   value={form.postalCode}
                   onChange={handleChange}
@@ -935,6 +783,19 @@ export function AddressManager({
                 />
               </div>
             </div>
+            {regionError && (
+              <div role="status" className="text-xs text-red-600 flex items-center gap-2">
+                {locale === "en" ? "Unable to load regions." : "Wilayah gagal dimuat."}
+                <Button type="button" size="sm" variant="outline" onClick={retryRegions}>
+                  {locale === "en" ? "Retry" : "Coba lagi"}
+                </Button>
+              </div>
+            )}
+            {validation.issues.length > 0 && (
+              <p role="status" className="text-xs text-red-600 leading-relaxed">
+                {shippingAddressIssueMessage(validation.issues, locale)}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 gap-3 pt-2 mt-2">
             <Button
@@ -948,10 +809,7 @@ export function AddressManager({
             <Button
               onClick={handleSave}
               disabled={
-                !form.label ||
-                !form.recipient ||
-                !form.phone ||
-                !form.fullAddress ||
+                validation.issues.length > 0 ||
                 isSaving
               }
               className="flex-1 bg-[#3d342b] hover:bg-[#2a2420] text-white rounded-sm text-sm h-10">
