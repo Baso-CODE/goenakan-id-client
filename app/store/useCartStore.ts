@@ -4,6 +4,7 @@ import { getUserCountryFromCookie } from "@/lib/getUserCountryFromCookie";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { isSameCartConfiguration } from "../lib/cart/cartItemIdentity";
+import { isCartQuantityValid, isValidQuantity, minimumQuantityMessage, normalizeMinimumOrderQuantity } from "../lib/cart/minimumOrderQuantity";
 import { pushEcommerceEvent } from "../lib/tracking/dataLayer";
 import { cartItemToEcommerceItem } from "../lib/tracking/ecommerce";
 import { AddToCartPayload } from "../types/itemCart/addToCartPayload.type";
@@ -28,6 +29,7 @@ interface CartState {
     id: string | number,
     delta: number,
     token?: string,
+    locale?: string,
   ) => Promise<void>;
   removeItem: (id: string | number, token?: string) => Promise<void>;
   clearCart: (token?: string) => Promise<void>;
@@ -228,8 +230,9 @@ export const useCartStore = create<CartState>((set, get) => ({
             networkError: "Terjadi kesalahan jaringan. Silakan coba lagi.",
           };
 
-    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
-      toast.error(messages.failed);
+    const minimum = normalizeMinimumOrderQuantity(product.minimumOrderQuantity) ?? 1;
+    if (!isValidQuantity(quantity, minimum)) {
+      toast.error(minimumQuantityMessage(minimum, locale));
       return false;
     }
 
@@ -281,7 +284,7 @@ export const useCartStore = create<CartState>((set, get) => ({
         const result = await res.json();
 
         if (!res.ok || !result.success) {
-          toast.error(messages.failed);
+          toast.error(result.message || messages.failed);
           return false;
         }
 
@@ -376,6 +379,12 @@ export const useCartStore = create<CartState>((set, get) => ({
         toast.error(messages.failed);
         return false;
       }
+      if (!isCartQuantityValid(updatedItem)) {
+        toast.error(minimumQuantityMessage(
+          normalizeMinimumOrderQuantity(updatedItem.minimumOrderQuantity), locale,
+        ));
+        return false;
+      }
 
       // ==========================================
       // SAVE CART
@@ -448,7 +457,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   // === 3. UPDATE QUANTITY + GTM TRACKING ===
-  updateQty: async (id, delta, token) => {
+  updateQty: async (id, delta, token, locale = "id") => {
     const userCountry = getUserCountryFromCookie();
     const previousItem = get().cartItems.find((item) => item.id === id);
 
@@ -456,7 +465,12 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (!Number.isSafeInteger(delta) || delta === 0) return;
 
     const previousQty = previousItem.quantity;
-    const newQty = Math.max(1, previousQty + delta);
+    const newQty = previousQty + delta;
+    const minimum = normalizeMinimumOrderQuantity(previousItem.minimumOrderQuantity);
+    if (minimum === null || !isValidQuantity(newQty, minimum)) {
+      toast.error(minimumQuantityMessage(minimum, locale));
+      return;
+    }
     const addedQty = newQty - previousQty;
 
     if (newQty === previousQty) return;
@@ -476,7 +490,8 @@ export const useCartStore = create<CartState>((set, get) => ({
         const result = await res.json();
 
         if (!res.ok || !result.success) {
-          toast.error("Gagal memperbarui jumlah produk.");
+          toast.error(result.message || "Gagal memperbarui jumlah produk.");
+          await get().fetchCart(token);
           return;
         }
 
@@ -536,6 +551,13 @@ export const useCartStore = create<CartState>((set, get) => ({
 
       if (!updatedItem || updatedItem.quantity !== newQty) {
         toast.error("Jumlah produk tidak sesuai hasil kalkulasi.");
+        return;
+      }
+      if (!isCartQuantityValid(updatedItem)) {
+        toast.error(minimumQuantityMessage(
+          normalizeMinimumOrderQuantity(updatedItem.minimumOrderQuantity), locale,
+        ));
+        await get().fetchCart();
         return;
       }
 
@@ -619,7 +641,8 @@ function formatCartItems(items: any[]): CartItemUI[] {
       // Informasi produk
       name: product?.name || item.name || "Unnamed Product",
       price: Number(item.price) || 0,
-      quantity: Number(item.quantity) || 1,
+      quantity: Number(item.quantity),
+      minimumOrderQuantity: normalizeMinimumOrderQuantity(item.minimumOrderQuantity),
       image:
         product?.images?.[0]?.url ||
         item.image ||

@@ -9,6 +9,7 @@ export interface CartItemUI {
   name: string;
   price: number;
   quantity: number;
+  minimumOrderQuantity?: number | null;
   image: string;
 
   // ==========================================
