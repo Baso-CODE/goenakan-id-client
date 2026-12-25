@@ -64,7 +64,7 @@ export default function SuccessStoryDetail() {
           <h1 className="text-3xl md:text-4xl font-serif text-stone-900 leading-tight md:max-w-2xl">
             {story.title}
           </h1>
-          <p className="text-stone-500 text-sm md:text-base font-medium tracking-wide uppercase">
+          <p className="min-w-0 break-words text-stone-500 text-sm md:max-w-[45%] md:text-base font-medium tracking-wide uppercase">
             {isEn ? "A Success Story from" : "Kisah Sukses dari"}{" "}
             <span className="font-bold text-stone-800">{story.clientName}</span>
           </p>
