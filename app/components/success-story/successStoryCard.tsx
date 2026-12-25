@@ -6,6 +6,7 @@ export interface SuccessStoryData {
   id: string;
   slug: string;
   clientName: string;
+  clients?: { id: string; name: string }[];
   title: string;
   heroImageUrl: string;
   createdAt: string;
@@ -18,6 +19,11 @@ interface SuccessStoryCardProps {
 export function SuccessStoryCard({ story }: SuccessStoryCardProps) {
   const locale = useLocale();
   const isEn = locale === "en";
+  const names = story.clients?.map((client) => client.name) ?? [];
+  const clientBadge = names.length > 0
+    ? names.slice(0, 2).join(", ")
+    : story.clientName;
+  const additionalCount = Math.max(0, names.length - 2);
 
   const formattedDate = new Date(story.createdAt).toLocaleDateString(
     isEn ? "en-US" : "id-ID",
@@ -54,8 +60,13 @@ export function SuccessStoryCard({ story }: SuccessStoryCardProps) {
         )}
 
         {/* Badge Klien di atas gambar */}
-        <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-700 rounded-sm">
-          {story.clientName}
+        <div
+          title={names.length ? names.join(", ") : story.clientName}
+          className="absolute top-3 left-3 right-3 flex w-fit max-w-[calc(100%_-_1.5rem)] items-center gap-1.5 bg-white/90 backdrop-blur-sm px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-700 rounded-sm">
+          <span className="min-w-0 truncate">{clientBadge}</span>
+          {additionalCount > 0 && (
+            <span className="shrink-0">+{additionalCount} {isEn ? "more" : "lainnya"}</span>
+          )}
         </div>
       </div>
 
