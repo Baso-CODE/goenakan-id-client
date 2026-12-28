@@ -1,0 +1,211 @@
+/* Only Success Story rich content uses this editorial treatment. */
+.rich {
+  --story-ink: #292524;
+  --story-text: #57534e;
+  --story-line: #e7e1d9;
+  --story-soft: #f7f5f1;
+  --story-accent: #856744;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--story-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 1rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.main {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  font-size: 1.0625rem;
+}
+
+.side {
+  align-self: center;
+  font-size: .95rem;
+  line-height: 1.75;
+}
+
+.rich :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--story-ink);
+  font-family: var(--font-gilda, Georgia), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.25;
+  margin-block: 2em .65em;
+  text-wrap: pretty;
+}
+.rich h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); }
+.rich h2 { font-size: clamp(1.65rem, 3vw, 2.125rem); }
+.rich h3 { font-size: clamp(1.35rem, 2.5vw, 1.625rem); }
+.rich :is(h4, h5, h6) { font-size: 1.175rem; font-weight: 600; }
+.side :is(h1, h2) { font-size: clamp(1.5rem, 2.5vw, 1.85rem); }
+.rich > :first-child { margin-top: 0; }
+.rich > :last-child { margin-bottom: 0; }
+.rich p { margin-block: 0 1.15em; }
+.main > :is(p, ul, ol, blockquote) { max-width: 82ch; }
+.rich strong { color: var(--story-ink); font-weight: 650; }
+.rich :is(ul, ol) {
+  margin-block: .65em 1.25em;
+  padding-inline-start: 1.5em;
+}
+.rich ul { list-style: disc outside; }
+.rich ol { list-style: decimal outside; }
+.rich li { margin-block: .3em; padding-inline-start: .12em; }
+.rich li > p { margin-block: 0 .3em; }
+.rich li > :is(ul, ol) { margin-block: .3em .6em; }
+.rich ul[data-type="taskList"] { list-style: none; padding-inline-start: 0; }
+.rich li[data-type="taskItem"] { display: flex; align-items: baseline; gap: .65rem; }
+.rich li[data-type="taskItem"] > div { flex: 1; min-width: 0; }
+.rich input[type="checkbox"] { accent-color: var(--story-accent); }
+.rich a {
+  color: var(--story-accent);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  text-decoration-thickness: 1px;
+}
+.rich a:hover { color: #5e442b; }
+.rich a:focus-visible,
+.rich :global(.gss-table-scroll):focus-visible {
+  outline: 2px solid var(--story-accent);
+  outline-offset: 3px;
+}
+.rich blockquote {
+  margin-block: 1.5rem;
+  padding: .8rem 1.25rem;
+  border-inline-start: 3px solid #b5956a;
+  background: var(--story-soft);
+  border-radius: 0 .5rem .5rem 0;
+}
+.rich blockquote > :last-child { margin-bottom: 0; }
+.rich hr { border: 0; border-top: 1px solid var(--story-line); margin-block: 2rem; }
+.rich pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  border: 1px solid var(--story-line);
+  background: var(--story-soft);
+  padding: 1rem;
+  border-radius: .5rem;
+  margin-block: 1.25rem;
+}
+.rich code { font-family: ui-monospace, monospace; font-size: .9em; }
+.rich :is(img, video) { max-width: 100% !important; height: auto !important; border-radius: .55rem; }
+.rich :global(.gss-single-media) { margin-block: 1.5rem; }
+.rich > img, .rich :global(.gss-single-media) img, .rich figure img {
+  display: block;
+  margin-inline: auto;
+}
+.rich figure { max-width: 100%; margin-block: 1.5rem; }
+.rich figcaption {
+  color: #78716c;
+  text-align: center;
+  margin-top: .65rem;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+/* Responsive gallery: original pixels and aspect ratio are preserved via contain. */
+.rich :global(.gss-media-gallery) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .875rem;
+  margin-block: 1.5rem 2rem;
+  min-width: 0;
+}
+.rich :global(.gss-media-tile) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  background: var(--story-soft);
+  border: 1px solid var(--story-line);
+  border-radius: .7rem;
+  overflow: hidden;
+}
+.rich :global(.gss-media-tile) :is(p, div, a, span) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.rich :global(.gss-media-tile) img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 0;
+}
+.rich :global(.gss-media-tile) a:focus-visible { outline-offset: -4px; }
+@media (min-width: 480px) {
+  .rich :global(.gss-media-gallery) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .main :global(.gss-media-gallery)[data-columns="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .main :global(.gss-media-gallery)[data-columns="3"] :global(.gss-media-tile) {
+    aspect-ratio: 1;
+  }
+}
+
+/* Tables keep their real table semantics and get a local scroll container. */
+.rich :global(.gss-table-scroll) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--story-line);
+  border-radius: .75rem;
+  background: white;
+  margin-block: 1.25rem 2rem;
+  scrollbar-color: #c8b9a5 #f7f5f1;
+}
+.rich :global(.tableWrapper) { max-width: 100%; min-width: 0; overflow-x: auto; }
+.rich table {
+  width: 100% !important;
+  min-width: 100% !important;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto !important;
+  text-align: start;
+  font-size: .92rem;
+  line-height: 1.55;
+}
+.rich :is(th, td) {
+  min-width: 7.5rem;
+  text-align: start;
+  vertical-align: top;
+  padding: .9rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--story-line);
+  border-inline-end: 1px solid var(--story-line);
+}
+.rich th {
+  background: #f1ece4;
+  color: var(--story-ink);
+  font-weight: 650;
+}
+.rich tbody tr:nth-child(even) td { background: #faf8f5; }
+.rich tr > :last-child { border-inline-end: 0; }
+.rich tbody > tr:last-child > :is(td, th) { border-bottom: 0; }
+.rich :is(td, th) > :last-child { margin-bottom: 0; }
+.rich :is(td, th) p { margin-block: 0 .4em; }
+.rich caption {
+  text-align: start;
+  padding: .75rem 1rem;
+  color: var(--story-ink);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .main { font-size: 1rem; line-height: 1.75; }
+  .rich :is(td, th) { min-width: 7rem; padding: .7rem .8rem; }
+  .rich :global(.gss-media-gallery) { gap: .65rem; }
+}

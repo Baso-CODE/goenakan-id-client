@@ -1,6 +1,7 @@
 "use client";
 
 import { getDetailSuccessStoryAPI } from "@/app/api/sucess-story/getDetailSuccessStory.api";
+import SuccessStoryRichContent from "@/app/components/success-story/SuccessStoryRichContent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "next-intl";
 import Image from "next/image";
@@ -145,26 +146,24 @@ export default function SuccessStoryDetail() {
             )}
           </div>
 
-          {/* Sisi Kanan: Side HTML Content */}
-          {/* Note: Kita tambahkan styling CSS untuk tag p, h1, h2 yang ada di dalam HTML */}
-          <div
-            className="flex flex-col justify-center [&>h2]:text-3xl [&>h2]:font-serif [&>h2]:mb-4 [&>p]:text-stone-600 [&>p]:mb-4 [&>p]:leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: story.sideContentHtml || "" }}
+          {/* Side content uses the same rich-text treatment as the article. */}
+          <SuccessStoryRichContent
+            html={story.sideContentHtml || ""}
+            isEn={isEn}
+            variant="side"
           />
         </div>
 
         {/* === MAIN CONTENT === */}
         {story.mainContentHtml && (
-          <div
-            className="max-w-full border-t border-stone-200 pt-12 [&>h1]:text-4xl [&>h1]:font-serif [&>h1]:mb-6 [&>h2]:text-3xl [&>h2]:font-serif [&>h2]:mb-4 [&>p]:text-stone-600 [&>p]:mb-6 [&>p]:leading-relaxed [&>ul]:list-disc [&>ul]:ml-5 [&>ul]:mb-6 [&>li]:text-stone-600"
-            dangerouslySetInnerHTML={{ __html: story.mainContentHtml }}
-          />
+          <div className="min-w-0 border-t border-stone-200 pt-10 md:pt-12">
+            <SuccessStoryRichContent
+              html={story.mainContentHtml}
+              isEn={isEn}
+              variant="main"
+            />
+          </div>
         )}
-
-        {/* === TEMPAT UNTUK "ANOTHER STORY" NANTI === */}
-        <div className="mt-20 border-t border-stone-200 pt-12">
-          {/* Nanti kita pasang komponen <AnotherStory /> di sini */}
-        </div>
       </div>
     </article>
   );
